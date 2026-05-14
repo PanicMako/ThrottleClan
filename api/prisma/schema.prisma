@@ -1,0 +1,120 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(uuid())
+  name         String
+  email        String?       @unique
+  phone        String?       @unique
+  passwordHash String
+  preferences  String?
+  trips        Trip[]
+  groupMembers GroupMember[]
+  rides        Ride[]
+  posts        Post[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+model Trip {
+  id           String     @id @default(uuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id])
+  title        String
+  description  String?
+  routeData    String?
+  profileType  String?
+  waypoints    Waypoint[]
+  events       Event[]
+  rides        Ride[]
+  creationDate DateTime   @default(now())
+}
+
+model Waypoint {
+  id          String   @id @default(uuid())
+  tripId      String
+  trip        Trip     @relation(fields: [tripId], references: [id])
+  index       Int
+  lat         Float
+  lon         Float
+  state       String?
+  fuelStop    Boolean  @default(false)
+}
+
+model Group {
+  id          String        @id @default(uuid())
+  name        String
+  description String?
+  privacy     String        @default("public")
+  members     GroupMember[]
+  events      Event[]
+  posts       Post[]
+  createdAt   DateTime      @default(now())
+}
+
+model GroupMember {
+  id        String   @id @default(uuid())
+  groupId   String
+  group     Group    @relation(fields: [groupId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  role      String   @default("member")
+  joinedAt  DateTime @default(now())
+
+  @@unique([groupId, userId])
+}
+
+model Event {
+  id          String   @id @default(uuid())
+  groupId     String
+  group       Group    @relation(fields: [groupId], references: [id])
+  tripId      String?
+  trip        Trip?    @relation(fields: [tripId], references: [id])
+  datetime    DateTime
+  location    String?
+  notes       String?
+}
+
+model Ride {
+  id          String     @id @default(uuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id])
+  tripId      String?
+  trip        Trip?      @relation(fields: [tripId], references: [id])
+  startTime   DateTime   @default(now())
+  endTime     DateTime?
+  gpxTrack    String?
+  metricsJson String?
+  locations   Location[]
+}
+
+model Location {
+  id        String   @id @default(uuid())
+  rideId    String
+  ride      Ride     @relation(fields: [rideId], references: [id])
+  timestamp DateTime @default(now())
+  lat       Float
+  lon       Float
+}
+
+model Post {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  groupId   String?
+  group     Group?   @relation(fields: [groupId], references: [id])
+  content   String
+  timestamp DateTime @default(now())
+}
