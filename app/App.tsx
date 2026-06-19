@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { View, ActivityIndicator } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { Ionicons } from '@expo/vector-icons';
-import { Map, PlusCircle, Users, Settings } from 'lucide-react-native';
+import { Map, Route, Users, Settings } from 'lucide-react-native';
 import { useFonts, OpenSans_400Regular, OpenSans_600SemiBold, OpenSans_700Bold, OpenSans_800ExtraBold } from '@expo-google-fonts/open-sans';
 
 import MapScreen from './src/screens/MapScreen';
 import PlanTripScreen from './src/screens/PlanTripScreen';
 import CommunityScreen from './src/screens/CommunityScreen';
-import GroupTrackingScreen from './src/screens/GroupTrackingScreen';
+import CommunityDetailScreen from './src/screens/CommunityDetailScreen';
+import RideDetailScreen from './src/screens/RideDetailScreen';
+import ChecklistScreen from './src/screens/ChecklistScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import RegisterScreen from './src/screens/RegisterScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
@@ -29,7 +30,7 @@ function MainTabs({ route }: any) {
         headerShown: false,
         tabBarShowLabel: false,
         tabBarStyle: {
-          backgroundColor: '#000000', // Premium dark look matching the button
+          backgroundColor: '#000000',
           position: 'absolute',
           bottom: 30,
           left: 40,
@@ -48,15 +49,10 @@ function MainTabs({ route }: any) {
           const color = focused ? '#ffffff' : '#666666';
           const size = 24;
 
-          if (route.name === 'MapTab') {
-            return <Map size={size} color={color} />;
-          } else if (route.name === 'PlanTab') {
-            return <PlusCircle size={size} color={color} />;
-          } else if (route.name === 'CommunityTab') {
-            return <Users size={size} color={color} />;
-          } else if (route.name === 'SettingsTab') {
-            return <Settings size={size} color={color} />;
-          }
+          if (route.name === 'MapTab') return <Map size={size} color={color} />;
+          if (route.name === 'PlanTab') return <Route size={size} color={color} />;
+          if (route.name === 'CommunityTab') return <Users size={size} color={color} />;
+          if (route.name === 'SettingsTab') return <Settings size={size} color={color} />;
           return null;
         },
       })}
@@ -77,21 +73,23 @@ function AppNavigator() {
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {authToken == null ? (
           <>
-            <Stack.Screen 
-              name="Login" 
-              component={LoginScreen} 
+            <Stack.Screen
+              name="Login"
+              component={LoginScreen}
               initialParams={{ setAuthToken }}
             />
-            <Stack.Screen 
-              name="Register" 
-              component={RegisterScreen} 
+            <Stack.Screen
+              name="Register"
+              component={RegisterScreen}
               initialParams={{ setAuthToken }}
             />
           </>
         ) : (
           <>
             <Stack.Screen name="Main" component={MainTabs} initialParams={{ setAuthToken }} />
-            <Stack.Screen name="GroupTracking" component={GroupTrackingScreen} />
+            <Stack.Screen name="CommunityDetail" component={CommunityDetailScreen} />
+            <Stack.Screen name="RideDetail" component={RideDetailScreen} />
+            <Stack.Screen name="Checklist" component={ChecklistScreen} />
           </>
         )}
       </Stack.Navigator>
@@ -108,7 +106,11 @@ export default function App() {
   });
 
   if (!fontsLoaded) {
-    return <View />;
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#000' }}>
+        <ActivityIndicator size="large" color="#fff" />
+      </View>
+    );
   }
 
   return (

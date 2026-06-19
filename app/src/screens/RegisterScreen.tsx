@@ -18,20 +18,15 @@ export default function RegisterScreen({ navigation, route }: any) {
         Alert.alert('Error', 'Please fill in all fields');
         return;
       }
-
       const res = await authService.register({ name, email, password });
-      
-      if (res && res.user && res.user.id) {
-        if (setAuthToken) {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-          setAuthTokenHeader(res.token);
-          setAuthToken(res.token);
-        }
+      if (res.token && setAuthToken) {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        setAuthTokenHeader(res.token);
+        setAuthToken(res.token);
       } else {
         Alert.alert('Registration Failed', 'Could not create account');
       }
     } catch (e) {
-      console.error(e);
       Alert.alert('Registration Failed', 'Could not connect to the server');
     }
   };
@@ -39,25 +34,25 @@ export default function RegisterScreen({ navigation, route }: any) {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.container}>
-        <View style={styles.headerContainer}>
-          <Text style={[styles.header, { color: theme.text }]}>Join the Clan</Text>
-          <Text style={[styles.subHeader, { color: theme.textSecondary }]}>Create your ThrottleClan account</Text>
+        <View style={styles.brandContainer}>
+          <Text style={[styles.brandName, { color: theme.text }]}>THROTTLECLAN</Text>
+          <Text style={[styles.tagline, { color: theme.textSecondary }]}>Join the Clan.</Text>
         </View>
 
         <View style={styles.formContainer}>
           <View style={[styles.inputGroup, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <TextInput 
-              style={[styles.input, { color: theme.text }]} 
-              placeholder="Full Name" 
+            <TextInput
+              style={[styles.input, { color: theme.text }]}
+              placeholder="Full Name"
               placeholderTextColor={theme.textTertiary}
               value={name}
               onChangeText={setName}
             />
           </View>
           <View style={[styles.inputGroup, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <TextInput 
-              style={[styles.input, { color: theme.text }]} 
-              placeholder="Email Address" 
+            <TextInput
+              style={[styles.input, { color: theme.text }]}
+              placeholder="Email Address"
               placeholderTextColor={theme.textTertiary}
               autoCapitalize="none"
               keyboardType="email-address"
@@ -66,23 +61,21 @@ export default function RegisterScreen({ navigation, route }: any) {
             />
           </View>
           <View style={[styles.inputGroup, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <TextInput 
-              style={[styles.input, { color: theme.text }]} 
-              placeholder="Password" 
+            <TextInput
+              style={[styles.input, { color: theme.text }]}
+              placeholder="Password"
               placeholderTextColor={theme.textTertiary}
               secureTextEntry
               value={password}
               onChangeText={setPassword}
             />
           </View>
-
           <AnimatedButton style={[styles.primaryBtn, { backgroundColor: theme.primary }]} onPress={handleRegister}>
             <Text style={[styles.primaryBtnText, { color: theme.onPrimary }]}>Sign Up</Text>
           </AnimatedButton>
         </View>
 
         <View style={styles.footer}>
-          <Text style={[styles.footerText, { color: theme.textSecondary }]}>Already have an account? </Text>
           <AnimatedButton onPress={() => navigation.goBack()}>
             <Text style={[styles.footerLink, { color: theme.text }]}>Log In</Text>
           </AnimatedButton>
@@ -101,17 +94,17 @@ const styles = StyleSheet.create({
     padding: 24,
     justifyContent: 'center',
   },
-  headerContainer: {
-    marginBottom: 40,
+  brandContainer: {
+    alignItems: 'center',
+    marginBottom: 60,
   },
-  header: {
-    fontSize: 32,
-    fontWeight: '800',
+  brandName: {
+    fontSize: 36,
     fontFamily: 'OpenSans_800ExtraBold',
-    letterSpacing: -1,
+    letterSpacing: 2,
     marginBottom: 8,
   },
-  subHeader: {
+  tagline: {
     fontSize: 16,
     fontFamily: 'OpenSans_400Regular',
   },
@@ -129,7 +122,6 @@ const styles = StyleSheet.create({
   input: {
     fontSize: 16,
     fontFamily: 'OpenSans_400Regular',
-    fontWeight: '500',
   },
   primaryBtn: {
     height: 60,
@@ -145,20 +137,14 @@ const styles = StyleSheet.create({
   },
   primaryBtnText: {
     fontSize: 18,
-    fontWeight: '700',
     fontFamily: 'OpenSans_700Bold',
   },
   footer: {
     flexDirection: 'row',
     justifyContent: 'center',
   },
-  footerText: {
-    fontSize: 14,
-    fontFamily: 'OpenSans_400Regular',
-  },
   footerLink: {
     fontSize: 14,
-    fontWeight: '700',
     fontFamily: 'OpenSans_700Bold',
   },
 });

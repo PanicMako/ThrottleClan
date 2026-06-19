@@ -2,27 +2,27 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const lightTheme = {
-  background: '#ffffff',
-  surface: '#fafafa',
-  surfaceAlt: '#f0f0f0',
+  background: '#FFFFFF',
+  surface: '#F5F5F5',
+  surfaceAlt: '#EEEEEE',
   text: '#000000',
   textSecondary: '#666666',
   textTertiary: '#999999',
-  border: '#eaeaea',
+  border: '#E0E0E0',
   primary: '#000000',
-  onPrimary: '#ffffff',
+  onPrimary: '#FFFFFF',
   isDark: false,
 };
 
 export const darkTheme = {
   background: '#000000',
-  surface: '#111111',
-  surfaceAlt: '#1a1a1a',
-  text: '#ffffff',
-  textSecondary: '#a0a0a0',
+  surface: '#1A1A1A',
+  surfaceAlt: '#242424',
+  text: '#FFFFFF',
+  textSecondary: '#A0A0A0',
   textTertiary: '#666666',
   border: '#333333',
-  primary: '#ffffff',
+  primary: '#FFFFFF',
   onPrimary: '#000000',
   isDark: true,
 };
@@ -47,9 +47,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     const loadTheme = async () => {
       const savedTheme = await AsyncStorage.getItem('theme');
-      if (savedTheme === 'dark') {
-        setIsDark(true);
-      }
+      if (savedTheme === 'dark') setIsDark(true);
     };
     loadTheme();
   }, []);

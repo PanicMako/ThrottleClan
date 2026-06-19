@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text as RNText, TextProps, StyleSheet } from 'react-native';
+import { Text as RNText, TextProps } from 'react-native';
 
 interface CustomTextProps extends TextProps {
   weight?: 'regular' | 'semibold' | 'bold' | 'extrabold';
@@ -7,7 +7,7 @@ interface CustomTextProps extends TextProps {
 
 export default function CustomText(props: CustomTextProps) {
   const { style, weight = 'regular', ...rest } = props;
-  
+
   let fontFamily = 'OpenSans_400Regular';
   if (weight === 'semibold') fontFamily = 'OpenSans_600SemiBold';
   if (weight === 'bold') fontFamily = 'OpenSans_700Bold';

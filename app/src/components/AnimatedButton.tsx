@@ -9,13 +9,13 @@ interface AnimatedButtonProps extends PressableProps {
   activeScale?: number;
 }
 
-export default function AnimatedButton({ 
-  children, 
-  style, 
-  onPress, 
+export default function AnimatedButton({
+  children,
+  style,
+  onPress,
   hapticStyle = Haptics.ImpactFeedbackStyle.Light,
-  activeScale = 0.95,
-  ...props 
+  activeScale = 0.96,
+  ...props
 }: AnimatedButtonProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 

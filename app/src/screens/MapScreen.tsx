@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, Text, SafeAreaView, Linking } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
-import { Ionicons } from '@expo/vector-icons';
+import { Map, MapPin, Flag, Plus, Compass } from 'lucide-react-native';
 import { useRoute } from '@react-navigation/native';
 import { useTheme } from '../context/ThemeContext';
 import AnimatedButton from '../components/AnimatedButton';
@@ -28,7 +28,7 @@ export default function MapScreen({ navigation }: any) {
       setDuration(route.params.routeData.duration || 'N/A');
     }
   }, [route.params]);
- 
+
   const handleStartNavigation = () => {
     if (routeCoordinates.length > 0) {
       const destination = routeCoordinates[routeCoordinates.length - 1];
@@ -37,7 +37,6 @@ export default function MapScreen({ navigation }: any) {
     }
   };
 
-  // Adjust map style based on dark mode
   const currentMapStyle = theme.isDark ? darkMapStyle : lightMapStyle;
 
   return (
@@ -52,23 +51,16 @@ export default function MapScreen({ navigation }: any) {
       >
         {routeCoordinates.length > 0 && (
           <>
-            {/* Start Marker */}
             <Marker coordinate={routeCoordinates[0]}>
               <View style={[styles.markerNode, { backgroundColor: theme.primary, borderColor: theme.background }]}>
-                <Ionicons name="flag" size={12} color={theme.onPrimary} />
+                <Flag size={12} color={theme.onPrimary} />
               </View>
             </Marker>
-            
-            {/* Waypoint Markers (skip first and last if more than 2 points, but wait, OSRM returns hundreds of points for a route! We should only mark the waypoints, not every point in the geometry. For now, since we only have the raw geometry, we will just draw the polyline and maybe start/end markers) */}
-            
-            {/* End Marker */}
             <Marker coordinate={routeCoordinates[routeCoordinates.length - 1]}>
               <View style={[styles.markerNode, { backgroundColor: theme.primary, borderColor: theme.background }]}>
-                <Ionicons name="location" size={12} color={theme.onPrimary} />
+                <MapPin size={12} color={theme.onPrimary} />
               </View>
             </Marker>
-
-            {/* Route Line */}
             <Polyline
               coordinates={routeCoordinates}
               strokeColor={theme.primary}
@@ -84,7 +76,7 @@ export default function MapScreen({ navigation }: any) {
             <Text style={[styles.brandText, { color: theme.text }]}>THROTTLECLAN</Text>
           </View>
           <AnimatedButton style={[styles.iconButton, { backgroundColor: theme.surface }]}>
-            <Ionicons name="options" size={24} color={theme.text} />
+            <Compass size={24} color={theme.text} />
           </AnimatedButton>
         </View>
 
@@ -99,21 +91,21 @@ export default function MapScreen({ navigation }: any) {
                 <Text style={[styles.statTitle, { color: theme.textSecondary }]}>Est. Time</Text>
                 <Text style={[styles.statValue, { color: theme.text }]}>{duration}</Text>
               </View>
-              <AnimatedButton 
+              <AnimatedButton
                 style={[styles.startRideBtn, { backgroundColor: theme.primary }]}
                 hapticStyle={Haptics.ImpactFeedbackStyle.Medium}
                 onPress={handleStartNavigation}
               >
-                <Text style={[styles.startRideText, { color: theme.onPrimary }]}>Start</Text>
+                <Text style={[styles.startRideText, { color: theme.onPrimary }]}>Start Ride</Text>
               </AnimatedButton>
             </View>
           ) : (
-            <AnimatedButton 
+            <AnimatedButton
               style={[styles.floatingPlanBtn, { backgroundColor: theme.primary }]}
               onPress={() => navigation.navigate('PlanTab')}
             >
-              <Ionicons name="add" size={24} color={theme.onPrimary} />
-              <Text style={[styles.floatingPlanText, { color: theme.onPrimary }]}>New Journey</Text>
+              <Plus size={24} color={theme.onPrimary} />
+              <Text style={[styles.floatingPlanText, { color: theme.onPrimary }]}>Plan a Journey</Text>
             </AnimatedButton>
           )}
         </View>
@@ -151,7 +143,6 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   brandText: {
-    fontWeight: '800',
     fontFamily: 'OpenSans_800ExtraBold',
     fontSize: 16,
     letterSpacing: 1,
@@ -169,7 +160,7 @@ const styles = StyleSheet.create({
   },
   bottomBar: {
     paddingHorizontal: 24,
-    paddingBottom: 110, // Avoid pill navbar
+    paddingBottom: 110,
     alignItems: 'center',
     pointerEvents: 'box-none',
   },
@@ -186,7 +177,6 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   floatingPlanText: {
-    fontWeight: '700',
     fontFamily: 'OpenSans_700Bold',
     fontSize: 16,
     marginLeft: 8,
@@ -216,7 +206,6 @@ const styles = StyleSheet.create({
   },
   statValue: {
     fontSize: 18,
-    fontWeight: '800',
     fontFamily: 'OpenSans_800ExtraBold',
   },
   startRideBtn: {
@@ -225,7 +214,6 @@ const styles = StyleSheet.create({
     borderRadius: 100,
   },
   startRideText: {
-    fontWeight: '700',
     fontFamily: 'OpenSans_700Bold',
   },
   markerNode: {

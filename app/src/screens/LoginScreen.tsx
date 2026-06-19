@@ -17,10 +17,8 @@ export default function LoginScreen({ navigation, route }: any) {
         Alert.alert('Error', 'Please enter email and password');
         return;
       }
-      
       const res = await authService.login({ email, password });
-      
-      if (res.message === 'Login successful' && setAuthToken) {
+      if (res.token && setAuthToken) {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         setAuthTokenHeader(res.token);
         setAuthToken(res.token);
@@ -28,7 +26,6 @@ export default function LoginScreen({ navigation, route }: any) {
         Alert.alert('Login Failed', 'Invalid credentials');
       }
     } catch (e) {
-      console.error(e);
       Alert.alert('Login Failed', 'Could not connect to the server');
     }
   };
@@ -36,16 +33,16 @@ export default function LoginScreen({ navigation, route }: any) {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.container}>
-        <View style={styles.headerContainer}>
-          <Text style={[styles.header, { color: theme.text }]}>Welcome Back</Text>
-          <Text style={[styles.subHeader, { color: theme.textSecondary }]}>Log in to your ThrottleClan account</Text>
+        <View style={styles.brandContainer}>
+          <Text style={[styles.brandName, { color: theme.text }]}>THROTTLECLAN</Text>
+          <Text style={[styles.tagline, { color: theme.textSecondary }]}>Ride Together. Ride Free.</Text>
         </View>
 
         <View style={styles.formContainer}>
           <View style={[styles.inputGroup, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <TextInput 
-              style={[styles.input, { color: theme.text }]} 
-              placeholder="Email Address" 
+            <TextInput
+              style={[styles.input, { color: theme.text }]}
+              placeholder="Email Address"
               placeholderTextColor={theme.textTertiary}
               autoCapitalize="none"
               keyboardType="email-address"
@@ -54,16 +51,15 @@ export default function LoginScreen({ navigation, route }: any) {
             />
           </View>
           <View style={[styles.inputGroup, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <TextInput 
-              style={[styles.input, { color: theme.text }]} 
-              placeholder="Password" 
+            <TextInput
+              style={[styles.input, { color: theme.text }]}
+              placeholder="Password"
               placeholderTextColor={theme.textTertiary}
               secureTextEntry
               value={password}
               onChangeText={setPassword}
             />
           </View>
-
           <AnimatedButton style={[styles.primaryBtn, { backgroundColor: theme.primary }]} onPress={handleLogin}>
             <Text style={[styles.primaryBtnText, { color: theme.onPrimary }]}>Log In</Text>
           </AnimatedButton>
@@ -89,17 +85,17 @@ const styles = StyleSheet.create({
     padding: 24,
     justifyContent: 'center',
   },
-  headerContainer: {
-    marginBottom: 40,
+  brandContainer: {
+    alignItems: 'center',
+    marginBottom: 60,
   },
-  header: {
-    fontSize: 32,
-    fontWeight: '800',
+  brandName: {
+    fontSize: 36,
     fontFamily: 'OpenSans_800ExtraBold',
-    letterSpacing: -1,
+    letterSpacing: 2,
     marginBottom: 8,
   },
-  subHeader: {
+  tagline: {
     fontSize: 16,
     fontFamily: 'OpenSans_400Regular',
   },
@@ -117,7 +113,6 @@ const styles = StyleSheet.create({
   input: {
     fontSize: 16,
     fontFamily: 'OpenSans_400Regular',
-    fontWeight: '500',
   },
   primaryBtn: {
     height: 60,
@@ -133,7 +128,6 @@ const styles = StyleSheet.create({
   },
   primaryBtnText: {
     fontSize: 18,
-    fontWeight: '700',
     fontFamily: 'OpenSans_700Bold',
   },
   footer: {
@@ -146,7 +140,6 @@ const styles = StyleSheet.create({
   },
   footerLink: {
     fontSize: 14,
-    fontWeight: '700',
     fontFamily: 'OpenSans_700Bold',
   },
 });

@@ -2,17 +2,18 @@ import express from 'express';
 import cors from 'cors';
 import http from 'http';
 import { Server } from 'socket.io';
-import tripsRouter from './routes/trips';
 import authRouter from './routes/auth';
-import groupsRouter from './routes/groups';
+import communitiesRouter from './routes/communities';
 import postsRouter from './routes/posts';
+import ridesRouter from './routes/rides';
+import tripsRouter from './routes/trips';
+import countriesRouter from './routes/countries';
+import routingRouter from './routes/routing';
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: {
-    origin: '*',
-  },
+  cors: { origin: '*' },
 });
 
 app.use(cors());
@@ -23,17 +24,18 @@ app.use((req, res, next) => {
   next();
 });
 
-// Routes
 app.use('/api/auth', authRouter);
-app.use('/api/trips', tripsRouter);
-app.use('/api/groups', groupsRouter);
+app.use('/api/communities', communitiesRouter);
 app.use('/api/posts', postsRouter);
+app.use('/api/rides', ridesRouter);
+app.use('/api/trips', tripsRouter);
+app.use('/api/countries', countriesRouter);
+app.use('/api/routing', routingRouter);
 
 app.get('/health', (req, res) => {
   res.send('API is running');
 });
 
-// Socket.IO for live tracking
 io.on('connection', (socket) => {
   console.log('A user connected:', socket.id);
 
@@ -43,7 +45,6 @@ io.on('connection', (socket) => {
   });
 
   socket.on('locationUpdate', (data) => {
-    // Broadcast location to everyone else in the ride
     socket.to(`ride_${data.rideId}`).emit('locationUpdate', data);
   });
 
