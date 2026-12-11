@@ -1,0 +1,93 @@
+{
+  "name": "throttle-clan",
+  "productName": "Convoy",
+  "version": "0.1.0",
+  "description": "Motorcycle route planner, group rides and cross-brand intercom hub",
+  "private": true,
+  "main": "dist-electron/main.cjs",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build && node scripts/build-node.mjs",
+    "start": "npm run build && electron .",
+    "server": "node scripts/build-node.mjs && node dist-server/server.cjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "dist": "npm run build && electron-builder --dir",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "web": "vite build",
+    "web:preview": "vite build && vite preview --port 5200",
+    "site": "vite build && node scripts/build-node.mjs && node dist-server/server.cjs",
+    "site:start": "node dist-server/server.cjs",
+    "android": "vite build && npx cap sync android && cd android && ./gradlew assembleDebug",
+    "ios": "vite build && npx cap sync ios && npx cap open ios"
+  },
+  "build": {
+    "appId": "app.throttleclan.desktop",
+    "productName": "Convoy",
+    "files": [
+      "dist/**",
+      "dist-electron/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "mac": {
+      "category": "public.app-category.navigation",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "extendInfo": {
+        "NSBluetoothAlwaysUsageDescription": "Convoy connects to your Sena, Cardo and other Bluetooth intercom headsets.",
+        "NSMicrophoneUsageDescription": "Convoy uses your microphone for group ride voice chat.",
+        "NSLocationUsageDescription": "Convoy shows your position on the map and shares it with your riding group.",
+        "NSLocationWhenInUseUsageDescription": "Convoy shows your position on the map and shares it with your riding group."
+      }
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ]
+    }
+  },
+  "dependencies": {
+    "@capacitor-community/background-geolocation": "^2.0.0",
+    "@capacitor-community/keep-awake": "^8.0.1",
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/geolocation": "^9.0.0",
+    "@capacitor/ios": "^9.1.1",
+    "@fontsource-variable/inter-tight": "^5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "leaflet": "^1.9.4",
+    "maplibre-gl": "^6.21.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1",
+    "@types/leaflet": "^1.9.23",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/w3c-web-serial": "^1.0.9",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "typescript": "~5.9",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

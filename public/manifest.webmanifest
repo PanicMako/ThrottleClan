@@ -1,0 +1,12 @@
+{
+  "name": "Convoy: ride together",
+  "short_name": "Convoy",
+  "description": "Curvy routes, long trips with breaks and stays, group rides and music for riders and drivers.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#000000",
+  "theme_color": "#0b0b0c",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

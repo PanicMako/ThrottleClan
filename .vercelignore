@@ -1,0 +1,11 @@
+# Only the website is deployed to Vercel; the phone apps and tools stay out.
+convoy-rn
+android
+ios
+design-preview
+electron
+docs
+dist-server
+dist-electron
+release
+tests
