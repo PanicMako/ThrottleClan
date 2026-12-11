@@ -69,12 +69,10 @@ jobs:
 
   ios:
     name: iPhone (simulator builds)
-    runs-on: macos-15
+    # Xcode 27: the React Native app's Expo modules need its Swift compiler.
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
-      # The React Native app needs Swift 6.2+ (Xcode 26).
-      - uses: maxim-lobanov/setup-xcode@v1
-        with: { xcode-version: latest-stable }
       - run: xcodebuild -version
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
