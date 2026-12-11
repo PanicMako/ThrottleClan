@@ -2,41 +2,137 @@
 // leave, where you'd like to sleep (and rest), what kind of hotel, how many
 // of you. Every answer re-plans the itinerary straight away.
 import { SlideButton } from './SlideButton';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp, updatePlan, updateSettings, getState } from '../state/app';
-import { planTrip, defaultDeparture, setTripVehicle } from '../state/controller';
+import { planTrip, previewTrip, defaultDeparture, setTripVehicle } from '../state/controller';
+import { VEHICLE_PRESETS } from '../lib/trip';
 import { autocomplete, type PlaceHit } from '../lib/geocode';
 import { BUDGETS } from '../lib/hotels';
 import { fmtDurationShort } from '../lib/geo';
 
-/** "Your pace" plus the sensible day counts for this route, each with its riding a day. */
-function DayPicker() {
+const arriveLabel = (t: number) =>
+  `${new Date(t).toLocaleDateString(undefined, { weekday: 'short' })} ${new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).toLowerCase()}`;
+
+/** Every sensible way to do this trip, side by side: days, riding a day, arrival, fuel, breaks, nights. */
+function TripOptions() {
   const route = useApp((x) => x.plan.route);
-  const days = useApp((x) => x.plan.tripDays);
-  const pace = useApp((x) => x.settings.tripPace);
-  const maxH = useApp((x) => x.settings.tripMaxHours);
-  const hours = route ? (route.durationS * pace) / 3600 : 0;
-  const min = Math.max(1, Math.ceil(hours / 14));
-  const max = Math.min(8, Math.max(min + 2, Math.ceil(hours / 4)));
+  const chosen = useApp((x) => x.plan.tripDays);
+  const nights = useApp((x) => x.plan.tripOvernights);
+  const dep = useApp((x) => x.plan.tripDepartAt);
+  const s = useApp((x) => x.settings);
+  const hours = route ? (route.durationS * s.tripPace) / 3600 : 0;
+  const options = useMemo(() => {
+    if (!route) return [];
+    // "In one go" is always offered up to about a day of riding.
+    const min = hours <= 26 ? 1 : Math.ceil(hours / 14);
+    const max = Math.min(7, Math.max(min + 3, Math.ceil(hours / 4)));
+    const list: (number | null)[] = [null];
+    for (let d = min; d <= max; d++) list.push(d);
+    return list.map((d) => {
+      const t = previewTrip(d);
+      const count = (k: 'fuel' | 'break') => t?.stops.filter((x) => x.kind === k || x.also.includes(k)).length ?? 0;
+      return { d, t, per: t ? t.ridingS / 3600 / t.days : 0, fuel: count('fuel'), breaks: count('break') };
+    });
+    // Re-preview whenever an answer that changes the schedule changes.
+  }, [route, hours, nights, dep, s.tripPace, s.tripTankKm, s.tripBreakEveryMin, s.tripMaxHours, s.tripDaylight, s.tripLunch, s.tripStyle]);
+  // Only real choices: a day count the schedule can actually keep, and "My
+  // pace" only when it isn't the same as one of those.
+  const mine = options.find((o) => o.d === null);
+  const real = options.filter((o) => o.d && o.t && o.t.days === o.d);
+  const sameAsMine = (o: (typeof options)[number]) => !!mine?.t && !!o.t && o.t.days === mine.t.days && Math.abs(o.t.arriveAt - mine.t.arriveAt) < 60_000;
+  const shown = mine && !real.some(sameAsMine) ? [mine, ...real] : real;
   const pick = (d: number | null) => {
     updatePlan({ tripDays: d });
     if (d) updateSettings({ tripStyle: 'comfy' });
     if (d === 1) updatePlan({ tripOvernights: [] });
     if (getState().plan.route) planTrip();
   };
-  const opts: (number | null)[] = [null];
-  for (let d = min; d <= max; d++) opts.push(d);
   return (
-    <div className="ts-days" role="radiogroup" aria-label="How many days">
-      {opts.map((d) => {
-        const per = d ? hours / d : maxH;
+    <div className="ts-opts" role="radiogroup" aria-label="How many days">
+      {shown.map((o) => {
+        const { d, t, per, fuel, breaks } = o;
+        if (!t) return null;
+        const yours = d === null || sameAsMine(o);
+        const on = d === chosen || (chosen === null && yours);
         return (
-          <button key={String(d)} role="radio" aria-checked={d === days} className={d === days ? 'on' : ''} onClick={() => pick(d)}>
-            <b>{d ? `${d} day${d > 1 ? 's' : ''}` : 'My pace'}</b>
-            <small className={d && per > 10 ? 'warn' : ''}>{d ? `${fmtDurationShort(per * 3600)} a day` : `≤ ${maxH} h a day`}</small>
+          <button key={String(d)} role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => pick(d)}>
+            <span className="ts-opt-h">
+              <b>{d === null ? 'My pace' : d === 1 ? 'In one go' : `${d} days`}</b>
+              {per > 11 ? <i className="warn">Long days</i> : yours ? <i className="good">Your pace</i> : null}
+            </span>
+            <strong>{fmtDurationShort(per * 3600)}<small> {t.days > 1 ? 'a day' : 'riding'}</small></strong>
+            <span className="ts-opt-l">Arrive {arriveLabel(t.arriveAt)}</span>
+            <span className="ts-opt-l">⛽ {fuel} · ☕ {breaks}{t.days > 1 ? ` · 🛏 ${t.days - 1}` : ''}</span>
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** How you ride: a quick checklist that every plan option uses. */
+const PACES = [
+  { k: 'relaxed', t: 'Relaxed', d: 'Easy speeds, photo stops', f: 1.15 },
+  { k: 'steady', t: 'Steady', d: 'Normal touring', f: 1 },
+  { k: 'spirited', t: 'Spirited', d: 'Quick, few pauses', f: 0.9 },
+] as const;
+
+function RidingChecklist() {
+  const s = useApp((x) => x.settings);
+  const base = VEHICLE_PRESETS[s.tripVehicle].pace;
+  const pace = PACES.reduce((a, b) => (Math.abs(base * b.f - s.tripPace) < Math.abs(base * a.f - s.tripPace) ? b : a));
+  const set = (patch: Parameters<typeof updateSettings>[0]) => {
+    updateSettings(patch);
+    if (getState().plan.trip) planTrip();
+  };
+  const step = (v: number, by: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v + by));
+  return (
+    <div className="ts-check">
+      <div className="ts-pace" role="radiogroup" aria-label="Riding pace">
+        {PACES.map((p) => (
+          <button key={p.k} role="radio" aria-checked={p.k === pace.k} className={p.k === pace.k ? 'on' : ''} onClick={() => set({ tripPace: Math.round(base * p.f * 100) / 100 })}>
+            <b>{p.t}</b>
+            <small>{p.d}</small>
+          </button>
+        ))}
+      </div>
+      <div className="ts-row">
+        <span className="ts-ic" aria-hidden>⛽</span>
+        <span className="f1"><b>Fuel range</b><small>Refuel at about 85% of it</small></span>
+        <div className="stepper">
+          <button aria-label="Less range" onClick={() => set({ tripTankKm: step(s.tripTankKm, -25, 100, 1200) })}>−</button>
+          <span>{s.tripTankKm} km</span>
+          <button aria-label="More range" onClick={() => set({ tripTankKm: step(s.tripTankKm, 25, 100, 1200) })}>+</button>
+        </div>
+      </div>
+      <div className="ts-row">
+        <span className="ts-ic" aria-hidden>☕</span>
+        <span className="f1"><b>Break every</b><small>{s.tripBreakMin} min each</small></span>
+        <div className="stepper">
+          <button aria-label="Shorter gap between breaks" onClick={() => set({ tripBreakEveryMin: step(s.tripBreakEveryMin, -15, 45, 240) })}>−</button>
+          <span>{fmtDurationShort(s.tripBreakEveryMin * 60)}</span>
+          <button aria-label="Longer gap between breaks" onClick={() => set({ tripBreakEveryMin: step(s.tripBreakEveryMin, 15, 45, 240) })}>+</button>
+        </div>
+      </div>
+      <div className="ts-row">
+        <span className="ts-ic" aria-hidden>🕗</span>
+        <span className="f1"><b>Most riding a day</b><small>Used by “My pace”</small></span>
+        <div className="stepper">
+          <button aria-label="Fewer hours" onClick={() => set({ tripMaxHours: step(s.tripMaxHours, -1, 3, 14) })}>−</button>
+          <span>{s.tripMaxHours} h</span>
+          <button aria-label="More hours" onClick={() => set({ tripMaxHours: step(s.tripMaxHours, 1, 3, 14) })}>+</button>
+        </div>
+      </div>
+      <div className="ts-row">
+        <span className="ts-ic" aria-hidden>🍛</span>
+        <span className="f1"><b>Stop for lunch</b><small>About 45 min around {s.tripLunchAt || '12:30'}</small></span>
+        <button role="switch" aria-checked={s.tripLunch} aria-label="Stop for lunch" className={`tog ${s.tripLunch ? 'on' : ''}`} onClick={() => set({ tripLunch: !s.tripLunch })} />
+      </div>
+      <div className="ts-row">
+        <span className="ts-ic" aria-hidden>🌇</span>
+        <span className="f1"><b>Daylight only</b><small>Finish each day before sunset</small></span>
+        <button role="switch" aria-checked={s.tripDaylight} aria-label="Daylight only" className={`tog ${s.tripDaylight ? 'on' : ''}`} onClick={() => set({ tripDaylight: !s.tripDaylight })} />
+      </div>
     </div>
   );
 }
@@ -105,9 +201,13 @@ export function TripSetup({ compact }: { compact?: boolean }) {
         <button className={s.tripVehicle === 'car' ? 'on' : ''} onClick={() => (setTripVehicle('car'), replan())}><span className="pl-mode-e" aria-hidden>🚗</span>Car</button>
       </div>
 
-      <h4 className="pl-h">How many days?</h4>
-      <p className="ts-hint">Pick a number and we'll share the riding out and find where to sleep each night.</p>
-      <DayPicker />
+      <h4 className="pl-h">How do you ride?</h4>
+      <p className="ts-hint">Your pace, fuel and breaks. Every option below follows these.</p>
+      <RidingChecklist />
+
+      <h4 className="pl-h">Pick your plan</h4>
+      <p className="ts-hint">Each option shows riding a day, arrival, fuel stops (⛽), breaks (☕) and nights (🛏).</p>
+      <TripOptions />
 
       <h4 className="pl-h">When do you leave?</h4>
       <input

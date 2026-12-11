@@ -12,7 +12,7 @@ import { group } from '../lib/groupClient';
 import { VoiceMesh } from '../lib/voice';
 import { say, configureSpeech, speechEvents } from '../lib/speech';
 import { photonReverse, type PlaceHit } from '../lib/geocode';
-import { scheduleTrip, findPlacesForStops, STOP_META, VEHICLE_PRESETS, type TripPlan, type TripStop, type Vehicle } from '../lib/trip';
+import { scheduleTrip, findPlacesForStops, STOP_META, VEHICLE_PRESETS, type TripPlan, type TripSettings, type TripStop, type Vehicle } from '../lib/trip';
 import { forecastAt, weatherAdvice } from '../lib/weather';
 import { trafficForRoute } from '../lib/traffic';
 import { sunTimes } from '../lib/sun';
@@ -183,21 +183,24 @@ export function defaultDeparture(): number {
 }
 
 /** Build the break / fuel / lunch / overnight schedule for the current route, then find real places. */
-export function planTrip(departAt?: number) {
+/** The scheduler settings for this route and your answers; `daysOverride` previews another day count. */
+export function tripConfig(departAt?: number, daysOverride?: number | null): TripSettings | null {
   const { plan, settings } = getState();
   const route = plan.route;
-  if (!route) return;
+  if (!route) return null;
   const dep = departAt ?? plan.tripDepartAt ?? defaultDeparture();
   const style = settings.tripStyle ?? 'comfy';
+  const tripDays = daysOverride === undefined ? plan.tripDays : daysOverride;
   // "Finish in N days": share the riding evenly and let each day run late
   // enough to fit it (no sunset cut-off when you ask for long days).
-  const perDay = plan.tripDays ? (route.durationS * settings.tripPace) / 3600 / plan.tripDays : 0;
+  const perDay = tripDays ? (route.durationS * settings.tripPace) / 3600 / tripDays : 0;
   const days = perDay
-    ? plan.tripDays === 1
+    ? tripDays === 1
       ? { maxRideHoursPerDay: 24, rideUntilMin: 48 * 60, daylight: false }
       : { maxRideHoursPerDay: Math.max(2, perDay + 0.25), rideUntilMin: perDay > 9 ? 23 * 60 + 30 : 21 * 60, daylight: perDay <= 7 && settings.tripDaylight, ...(perDay > 10 ? { dayStartMin: 5 * 60 } : {}) }
     : {};
-  const trip = scheduleTrip(route, {
+  const loose = !tripDays && style !== 'comfy';
+  return {
     departAt: dep,
     breakEveryMin: settings.tripBreakEveryMin,
     breakMin: settings.tripBreakMin,
@@ -207,18 +210,33 @@ export function planTrip(departAt?: number) {
     lunchAtMin: hhmm(settings.tripLunchAt, 750),
     lunchMin: 45,
     // "In one go": only breaks, fuel and food, no night stop. "Easy": short days.
-    maxRideHoursPerDay: style === 'onego' ? 24 : style === 'easy' ? Math.min(5, settings.tripMaxHours) : settings.tripMaxHours,
-    rideUntilMin: style === 'onego' ? 48 * 60 : hhmm(settings.tripRideUntil, 1110),
+    maxRideHoursPerDay: loose && style === 'onego' ? 24 : loose && style === 'easy' ? Math.min(5, settings.tripMaxHours) : settings.tripMaxHours,
+    rideUntilMin: loose && style === 'onego' ? 48 * 60 : hhmm(settings.tripRideUntil, 1110),
     dayStartMin: hhmm(settings.tripDayStart, 420),
     pace: settings.tripPace,
-    daylight: style === 'onego' ? false : settings.tripDaylight,
+    daylight: loose && style === 'onego' ? false : settings.tripDaylight,
     ...days,
-    overnights: (plan.tripOvernights ?? []).flatMap((o) => {
+    overnights: tripDays === 1 ? [] : (plan.tripOvernights ?? []).flatMap((o) => {
       const pr = projectOnPolyline(o.point, route.geometry);
       // Towns well off this route are ignored (the route changed since).
       return pr.distance < 40_000 ? [{ alongM: pr.along, label: o.label, restDays: o.restDays }] : [];
     }),
-  });
+  };
+}
+
+/** What a trip would look like with N days (or your pace), without changing the plan. */
+export function previewTrip(days: number | null): TripPlan | null {
+  const route = getState().plan.route;
+  const cfg = tripConfig(undefined, days);
+  return route && cfg ? scheduleTrip(route, cfg) : null;
+}
+
+export function planTrip(departAt?: number) {
+  const route = getState().plan.route;
+  const cfg = tripConfig(departAt);
+  if (!route || !cfg) return;
+  const dep = cfg.departAt;
+  const trip = scheduleTrip(route, cfg);
   updatePlan({ trip, tripDepartAt: dep });
   void lookupTripPlaces(trip);
 }

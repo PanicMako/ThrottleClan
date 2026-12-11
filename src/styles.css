@@ -1501,3 +1501,34 @@ html, body { overflow-x: hidden; }
 .np-mini-wrap .now-playing.compact { flex: 1; min-width: 0; margin: 0; }
 .np-open, .np-open:hover:not(:disabled) { width: 40px; height: 40px; flex: none; border-radius: 50%; padding: 0; display: grid; place-items: center; background: var(--surface-2); color: var(--text-2); border: 0; font-size: 14px; }
 .np-toggle { display: block; margin: 6px auto 12px; }
+
+/* ---- Trip setup: riding checklist + plan options ---- */
+.ts-check { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+.ts-pace { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.ts-pace button, .ts-pace button:hover:not(:disabled) { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 11px; border-radius: 16px; border: 1.5px solid var(--line); background: var(--surface); box-shadow: none; text-align: left; min-width: 0; }
+.ts-pace button.on, .ts-pace button.on:hover:not(:disabled) { background: var(--inv); border-color: var(--inv); color: var(--on-inv, var(--bg)); }
+.ts-pace b { font-size: 14.5px; font-weight: 800; }
+.ts-pace small { font-size: 11.5px; line-height: 1.25; color: var(--text-3); }
+.ts-pace button.on small { color: inherit; opacity: 0.75; }
+.ts-check .ts-row { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+.ts-check .ts-row:last-child { border-bottom: 0; }
+.ts-ic { width: 34px; height: 34px; flex: none; border-radius: 11px; display: grid; place-items: center; background: var(--surface-2); font-size: 17px; }
+.ts-check .f1 { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ts-check .f1 b { font-size: 14.5px; font-weight: 700; }
+.ts-check .f1 small { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ts-check .stepper span { min-width: 54px; text-align: center; white-space: nowrap; }
+.ts-opts { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px 4px; padding: 2px; scroll-snap-type: x mandatory; }
+.ts-opts::-webkit-scrollbar { display: none; }
+.ts-opts button, .ts-opts button:hover:not(:disabled) { flex: 0 0 158px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 12px 13px; border-radius: 20px; border: 1.5px solid var(--line); background: var(--surface); box-shadow: none; text-align: left; white-space: nowrap; }
+.ts-opts button.on, .ts-opts button.on:hover:not(:disabled) { border-color: var(--text); box-shadow: 0 0 0 1px var(--text) inset; }
+.ts-opt-h { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ts-opt-h b { font-size: 15px; font-weight: 800; }
+.ts-opt-h i { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-3); }
+.ts-opt-h i.good { background: color-mix(in srgb, #22c55e 18%, transparent); color: #16a34a; }
+.ts-opt-h i.warn { background: color-mix(in srgb, #f59e0b 18%, transparent); color: #d97706; }
+.ts-opts strong { font-size: 21px; font-weight: 800; letter-spacing: -0.5px; margin-top: 2px; }
+.ts-opts strong small { font-size: 12px; font-weight: 600; color: var(--text-3); letter-spacing: 0; }
+.ts-opt-l { font-size: 12.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
+.ts-pace button, .ts-pace button:hover:not(:disabled) { white-space: normal; }
+.ts-pace small { overflow-wrap: anywhere; }
+.ts-opts button.on b { color: inherit; }

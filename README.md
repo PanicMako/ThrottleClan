@@ -89,7 +89,7 @@ OpenStreetMap via OpenFreeMap (maps), OSRM (routing), Photon (search and places)
 
 - **Hotel prices and booking** happen on the booking sites. Booking.com, Agoda, MakeMyTrip and OYO only give their booking APIs to approved partners, so Convoy opens their search pages with your dates instead. If you get partner access, `src/lib/hotels.ts` is where an API would plug in.
 - **Hotel budget tiers** are inferred from the hotel's star rating, brand and type in OpenStreetMap, which is a good hint, not a guarantee. In India "hotel" often means a restaurant, so obvious eateries are filtered out.
-- **Photos** in `public/img/` are stand-ins from Wikimedia Commons (credited in the design board). Replace them with your own (see `docs/IMAGE_PROMPTS.md`) before a public release.
+- **Pictures** are emoji scenes drawn in `src/components/Art.tsx` (no stock photos). Change a scene's emoji or colour there and it changes everywhere.
 - **Spotify:** connect your Spotify account (Music → Library, or Settings) to bring in your playlists and liked songs. Each song plays from YouTube Music, matched by title, artist and length, as in [Melo](https://github.com/aarush-io/melo). Spotify needs your own free developer app (the setup card walks through it; its owner needs Premium, and up to 5 friends can be added). In the phone apps, sign-in returns through the `convoy://spotify-callback` link, so add that as a second Redirect URI.
 - **Headsets:** music and crew voice play through any Bluetooth earphones or helmet headset paired to the phone. The app doesn't control intercom hardware (Sena, Cardo).
 - **Free public services** (OSRM, Photon, Overpass) have rate limits. For heavy use, run your own or point the app at another server in settings.
