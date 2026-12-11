@@ -95,7 +95,16 @@ export async function openFile(exts: string[], label: string, binary = false): P
   });
 }
 
+/**
+ * Open a web page. In the phone apps it opens in a sheet over Convoy (Safari /
+ * Chrome custom tab), so checking a hotel's price doesn't throw you out of
+ * your trip; close it and you're back where you were.
+ */
 export function openExternal(url: string) {
-  if (desktop) desktop.openExternal(url);
-  else window.open(url, '_blank', 'noopener');
+  if (desktop) return desktop.openExternal(url);
+  if ((globalThis as any).Capacitor?.isNativePlatform?.()) {
+    void import('@capacitor/browser').then(({ Browser }) => Browser.open({ url, presentationStyle: 'popover' })).catch(() => window.open(url, '_blank', 'noopener'));
+    return;
+  }
+  window.open(url, '_blank', 'noopener');
 }

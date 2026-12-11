@@ -52,6 +52,10 @@ docker build -t convoy . && docker run -p 8080:8080 convoy
 
 Serve it over HTTPS (those hosts do it for you): browsers only share location and the microphone with secure sites. `/health` returns JSON for uptime checks.
 
+**Crew server on Render (free).** `render.yaml` is a one-click blueprint: Render dashboard → New → Blueprint → pick this repository. You get an address like `https://convoy-crew.onrender.com`; put `wss://convoy-crew.onrender.com` in each rider's app (Garage → Servers → Crew server) and everyone with the same crew code finds each other, chats and can join the crew call. The free plan sleeps after 15 idle minutes and takes about a minute to wake.
+
+**Website on Vercel.** `vercel.json` and `api/ytm.ts` deploy the static site with YouTube Music search as a Vercel function. Vercel can't keep crew connections open, so crews and calls on the Vercel site need the crew server above.
+
 **Website (static only).** `npm run web` writes a plain static site to `dist/` for Netlify, Vercel, Cloudflare Pages or S3. Maps, planning, trips and the profile all work, but YouTube Music search and crew rides need the server above.
 
 ```bash

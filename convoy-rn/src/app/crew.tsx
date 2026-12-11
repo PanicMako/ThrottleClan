@@ -10,6 +10,7 @@ import { navSpace } from '../components/Grip';
 import { FONT, shadow, useTheme } from '../theme';
 import { getState, useApp } from '../state/store';
 import { group, useCrew } from '../state/crew';
+import { call, useCall } from '../state/call';
 import { openInMaps, reportHazard, sendSos, sosPoint } from '../state/crewActions';
 import { fmtDist, haversine } from '../lib/geo';
 import type { ChatMessage, HazardKind } from '../lib/protocol';
@@ -70,14 +71,78 @@ function Lobby() {
         )}
       </Card>
       {crew.error ? <ErrorBox text={crew.error} /> : null}
-      <T muted size={13}>
-        Crew server: {server}. Run the Convoy server (npm run server in the main project) or change the address in Garage.
-      </T>
+      <Card style={{ gap: 8 }}>
+        <T w="bold">How crews work</T>
+        <T muted size={13.5}>1. One rider starts a crew and gets a 6-letter code.</T>
+        <T muted size={13.5}>2. Friends with Convoy enter the code to join. Everyone sees each other live on the map, with hazards, SOS and chat.</T>
+        <T muted size={13.5}>3. Tap Call to talk: everyone in the crew can join the same call.</T>
+        <T muted size={12.5}>Everyone must use the same crew server (Garage → Servers). Now: {server}</T>
+      </Card>
     </Page>
   );
 }
 
 const HAZARDS = Object.keys(HAZARD_LABELS) as HazardKind[];
+
+/** Crew call: start one, see who's on it and join, mute, hang up. */
+function CallBar() {
+  const t = useTheme();
+  const crew = useCrew();
+  const c = useCall();
+  const room = crew.room!;
+  const onCall = room.members.filter((m) => m.online && m.voice);
+  const others = onCall.filter((m) => m.id !== crew.you);
+  if (!c.active) {
+    const names = others.map((m) => m.name);
+    return (
+      <View style={{ gap: 6 }}>
+        <Pressable
+          onPress={() => void call.start()}
+          style={({ pressed }) => [styles.callRow, { backgroundColor: others.length ? t.ok : t.surface, opacity: pressed ? 0.85 : 1 }, others.length ? null : shadow(t, 0.5)]}
+          accessibilityLabel={others.length ? 'Join the crew call' : 'Start a crew call'}
+        >
+          <Text style={{ fontSize: 20 }}>{others.length ? '🔊' : '📞'}</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ fontFamily: FONT.bold, fontSize: 15, color: others.length ? '#fff' : t.text }}>
+              {others.length ? `${names.slice(0, 2).join(' and ')}${names.length > 2 ? ` +${names.length - 2}` : ''} on a call` : 'Start a crew call'}
+            </Text>
+            <Text numberOfLines={1} style={{ fontFamily: FONT.medium, fontSize: 12.5, color: others.length ? 'rgba(255,255,255,0.85)' : t.text3 }}>
+              {others.length ? 'Tap to join and talk' : 'Everyone in the crew can hop in and talk'}
+            </Text>
+          </View>
+          <View style={[styles.callBtn, { backgroundColor: others.length ? '#fff' : t.inv }]}>
+            <Text style={{ fontFamily: FONT.bold, fontSize: 13.5, color: others.length ? '#0a7a43' : t.onInv }}>{others.length ? 'Join' : 'Call'}</Text>
+          </View>
+        </Pressable>
+        {c.error ? <Text style={{ fontFamily: FONT.medium, fontSize: 12.5, color: t.bad }}>{c.error}</Text> : null}
+      </View>
+    );
+  }
+  const live = Object.values(c.peers).filter((x) => x === 'connected').length;
+  return (
+    <View style={[styles.callRow, { backgroundColor: t.inv }]}>
+      <View style={{ flexDirection: 'row' }}>
+        {onCall.slice(0, 4).map((m, i) => (
+          <View key={m.id} style={{ marginLeft: i ? -10 : 0, borderRadius: 20, borderWidth: 2, borderColor: m.talking ? t.ok : t.inv }}>
+            <Avatar name={m.name} color={m.color} size={32} />
+          </View>
+        ))}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ fontFamily: FONT.bold, fontSize: 14.5, color: t.onInv }}>Crew call</Text>
+        <Text numberOfLines={1} style={{ fontFamily: FONT.medium, fontSize: 12, color: t.onInv, opacity: 0.7 }}>
+          {others.length === 0 ? 'Waiting for the crew to join…' : `${live}/${others.length} connected${c.muted ? ' · you’re muted' : ''}`}
+        </Text>
+      </View>
+      <Pressable onPress={() => call.toggleMute()} style={[styles.callIcon, { backgroundColor: c.muted ? '#fff' : 'rgba(255,255,255,0.16)' }]} accessibilityLabel={c.muted ? 'Unmute' : 'Mute'}>
+        {c.muted ? <Icon.mute size={18} color="#111" /> : <Icon.volume size={18} color={t.onInv} />}
+      </Pressable>
+      <Pressable onPress={() => call.stop()} style={[styles.callIcon, { backgroundColor: '#ff3b30' }]} accessibilityLabel="Leave the call">
+        <Icon.close size={18} color="#fff" />
+      </Pressable>
+    </View>
+  );
+}
 
 function Room() {
   const t = useTheme();
@@ -160,7 +225,8 @@ function Room() {
         ) : null}
       </View>
 
-      <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8 }}>
+      <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, gap: 10 }}>
+        <CallBar />
         <Segmented
           value={view}
           onChange={setView}
@@ -278,6 +344,9 @@ function Bubble({ m, mine, name }: { m: ChatMessage; mine: boolean; name: string
 }
 
 const styles = StyleSheet.create({
+  callRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 10, paddingLeft: 14, paddingRight: 10 },
+  callBtn: { height: 36, paddingHorizontal: 16, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  callIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   mapTop: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   roomPill: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 },
   connDot: { width: 9, height: 9, borderRadius: 5 },

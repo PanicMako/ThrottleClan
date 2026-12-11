@@ -1,0 +1,11 @@
+# One-click hosting for the crew server + website on Render (free plan):
+# Render dashboard → New → Blueprint → pick this repo. Crew codes, live
+# positions, chat, SOS and crew calls all go through this server, so every
+# rider's app should point at it (Garage → Servers → Crew server).
+services:
+  - type: web
+    name: convoy-crew
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true

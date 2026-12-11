@@ -208,3 +208,30 @@ export function Avatar({ name, color, size = 50, ring }: { name: string; color: 
 
 export const row: ViewStyle = { flexDirection: 'row', alignItems: 'center', gap: 10 };
 export const hairline = StyleSheet.hairlineWidth;
+
+/** A row of choice chips that wraps; the chosen one is filled. */
+export function Chips<V extends string | number | null>({ value, options, onChange }: { value: V; options: { v: V; label: string }[]; onChange: (v: V) => void }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {options.map((o) => {
+        const on = o.v === value;
+        return (
+          <Pressable key={String(o.v)} onPress={() => onChange(o.v)} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ height: 38, paddingHorizontal: 14, borderRadius: 999, justifyContent: 'center', backgroundColor: on ? t.inv : t.surface2 }}>
+            <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: on ? t.onInv : t.text }}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A vehicle's badge: a big friendly emoji on a soft disc in your colour. */
+export function VehicleBadge({ type, size = 44, color, on }: { type: 'motorcycle' | 'car'; size?: number; color?: string; on?: boolean }) {
+  const t = useTheme();
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? 'rgba(255,255,255,0.16)' : color ? `${color}22` : t.surface2 }}>
+      <Text style={{ fontSize: size * 0.52, lineHeight: size * 0.66 }}>{type === 'car' ? '🚙' : '🏍️'}</Text>
+    </View>
+  );
+}

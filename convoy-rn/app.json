@@ -72,6 +72,13 @@
             "backgroundColor": "#000000"
           }
         }
+      ],
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "microphonePermission": "Convoy uses the microphone for crew calls, so your crew can hear you while you ride.",
+          "cameraPermission": "Convoy doesn't use the camera; the call library asks for this permission by default."
+        }
       ]
     ],
     "experiments": {

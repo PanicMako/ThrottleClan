@@ -6,14 +6,29 @@ import { Platform } from 'react-native';
 import type { Route, RouteStyle } from '../lib/routing';
 import type { PlaceHit } from '../lib/geocode';
 import type { NavState } from '../lib/navigation';
-import type { TripPlan } from '../lib/trip';
+import type { FixedOvernight, TripPlan } from '../lib/trip';
 import type { HotelBudget } from '../lib/hotels';
 import { DEFAULT_SERVER_PORT } from '../lib/protocol';
 
+/** One machine in your garage. */
+export interface Machine {
+  id: string;
+  name: string;
+  type: 'motorcycle' | 'car';
+  /** Usable range on a full tank, km: sets when fuel stops come up. */
+  tankRangeKm: number;
+}
+
 export interface Settings {
   riderName: string;
-  vehicle: 'motorcycle' | 'car';
-  bike: string;
+  /** Everything in your garage; `activeVehicle` is the one you're riding. */
+  vehicles: Machine[];
+  activeVehicle: string;
+  /** Trip planner: riding hours per day (null = what suits your vehicle). */
+  tripHoursPerDay: number | null;
+  /** Minutes of riding between rest breaks (null = what suits your vehicle). */
+  tripBreakEvery: number | null;
+  tripLunch: boolean;
   color: string;
   units: 'metric' | 'imperial';
   /** Look: follow the phone, or force light/dark. */
@@ -25,12 +40,20 @@ export interface Settings {
   shareLocation: boolean;
   /** Which hotels to suggest for overnight stops. */
   hotelBudget: HotelBudget;
+  /** Old single-vehicle fields, kept in step with the active machine. */
+  vehicle: 'motorcycle' | 'car';
+  bike: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   riderName: '',
   vehicle: 'motorcycle',
   bike: '',
+  vehicles: [],
+  activeVehicle: '',
+  tripHoursPerDay: null,
+  tripBreakEvery: null,
+  tripLunch: true,
   color: '#ff6f61',
   units: 'metric',
   theme: 'auto',
@@ -60,6 +83,10 @@ export interface Plan {
   stops: PlaceHit[];
   /** When you leave (epoch ms); null = now. */
   departAt: number | null;
+  /** Finish in this many days (null = let the planner decide from your pace). */
+  days: number | null;
+  /** Towns you chose to sleep in, with rest days. */
+  nights: FixedOvernight[];
   style: RouteStyle;
   route: Route | null;
   busy: boolean;
@@ -94,7 +121,7 @@ let state: AppState = {
   settings: DEFAULT_SETTINGS,
   fix: null,
   locationDenied: false,
-  plan: { from: null, to: null, stops: [], departAt: null, style: 'curvy', route: null, busy: false, progress: '', error: null, trip: null, tripBusy: false },
+  plan: { from: null, to: null, stops: [], departAt: null, days: null, nights: [], style: 'curvy', route: null, busy: false, progress: '', error: null, trip: null, tripBusy: false },
   nav: null,
   toast: null,
   hideNav: false,
@@ -132,15 +159,49 @@ export function setSettings(p: Partial<Settings>) {
 export async function loadSettings() {
   try {
     const raw = await AsyncStorage.getItem(SETTINGS_KEY);
-    if (raw) setState({ settings: { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } });
+    if (raw) {
+      const s: Settings = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+      // Before the garage held several machines there was just `bike` + `vehicle`.
+      if (!s.vehicles.length && s.bike) {
+        const m: Machine = { id: 'v1', name: s.bike, type: s.vehicle, tankRangeKm: s.vehicle === 'car' ? 600 : 250 };
+        s.vehicles = [m];
+        s.activeVehicle = m.id;
+      }
+      setState({ settings: s });
+    }
   } catch {
     /* first run */
   }
 }
 
+export function activeMachine(s: Settings = state.settings): Machine | undefined {
+  return s.vehicles.find((v) => v.id === s.activeVehicle) ?? s.vehicles[0];
+}
+
+/** Add or change a machine; the one you save becomes the one you ride. */
+export function saveMachine(m: Machine) {
+  const list = state.settings.vehicles.some((v) => v.id === m.id) ? state.settings.vehicles.map((v) => (v.id === m.id ? m : v)) : [...state.settings.vehicles, m];
+  setSettings({ vehicles: list });
+  rideMachine(m.id);
+}
+
+export function rideMachine(id: string) {
+  const m = state.settings.vehicles.find((v) => v.id === id);
+  if (m) setSettings({ activeVehicle: m.id, vehicle: m.type, bike: m.name });
+}
+
+export function removeMachine(id: string) {
+  const list = state.settings.vehicles.filter((v) => v.id !== id);
+  setSettings({ vehicles: list });
+  if (state.settings.activeVehicle === id) {
+    if (list[0]) rideMachine(list[0].id);
+    else setSettings({ activeVehicle: '', bike: '' });
+  }
+}
+
 export async function resetAll() {
   await AsyncStorage.clear();
-  setState({ settings: DEFAULT_SETTINGS, plan: { ...state.plan, from: null, to: null, stops: [], route: null, error: null, trip: null } });
+  setState({ settings: DEFAULT_SETTINGS, plan: { ...state.plan, from: null, to: null, stops: [], days: null, nights: [], route: null, error: null, trip: null } });
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;

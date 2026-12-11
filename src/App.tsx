@@ -42,7 +42,7 @@ const SECTIONS: { id: Section; label: string; icon: ReactNode }[] = [
       </>,
     ),
   },
-  { id: 'music', label: 'Music', icon: G(<path d="M9 17.2V5.6c0-.7.5-1.3 1.2-1.5l8.5-2c.9-.2 1.8.5 1.8 1.5v12.2a3.3 3.3 0 1 1-2-3V7.4L11 9v8.4A3.3 3.3 0 1 1 9 17.2z" />) },
+  { id: 'music', label: 'Music', icon: G(<path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" />) },
   {
     id: 'garage',
     label: 'Garage',
@@ -106,6 +106,10 @@ export function App() {
   useEffect(() => {
     if (hasRoute) setSheet('half');
   }, [hasRoute]);
+  // A multi-stop trip is a plan to read: give it the whole screen.
+  useEffect(() => {
+    if (hasTrip && !riding) setSheet('full');
+  }, [hasTrip]);
 
   useEffect(() => {
     const on = (e: Event) => setSheet((e as CustomEvent).detail);

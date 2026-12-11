@@ -178,6 +178,8 @@ export interface PlanState {
   tripPlaces: { done: number; total: number } | null;
   /** Towns the rider chose to sleep in, with rest days. */
   tripOvernights: { point: LatLng; label: string; restDays: number }[];
+  /** Finish in this many days (null = from your trip style and daily hours). */
+  tripDays: number | null;
   traffic: (TrafficInfo & { error?: string }) | null;
 }
 
@@ -229,6 +231,7 @@ let state: AppState = {
     tripDepartAt: null,
     tripPlaces: null,
     tripOvernights: [],
+    tripDays: null,
     traffic: null,
   },
   savedRoutes: [],

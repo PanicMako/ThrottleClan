@@ -7,12 +7,39 @@ import { useApp, updatePlan, updateSettings, getState } from '../state/app';
 import { planTrip, defaultDeparture, setTripVehicle } from '../state/controller';
 import { autocomplete, type PlaceHit } from '../lib/geocode';
 import { BUDGETS } from '../lib/hotels';
+import { fmtDurationShort } from '../lib/geo';
 
-const STYLES = [
-  { v: 'onego', e: '🚀', t: 'In one go', s: 'Breaks only, no hotel' },
-  { v: 'comfy', e: '🛣️', t: 'Balanced', s: '' },
-  { v: 'easy', e: '🌿', t: 'Take it easy', s: '≈ 5 h a day' },
-] as const;
+/** "Your pace" plus the sensible day counts for this route, each with its riding a day. */
+function DayPicker() {
+  const route = useApp((x) => x.plan.route);
+  const days = useApp((x) => x.plan.tripDays);
+  const pace = useApp((x) => x.settings.tripPace);
+  const maxH = useApp((x) => x.settings.tripMaxHours);
+  const hours = route ? (route.durationS * pace) / 3600 : 0;
+  const min = Math.max(1, Math.ceil(hours / 14));
+  const max = Math.min(8, Math.max(min + 2, Math.ceil(hours / 4)));
+  const pick = (d: number | null) => {
+    updatePlan({ tripDays: d });
+    if (d) updateSettings({ tripStyle: 'comfy' });
+    if (d === 1) updatePlan({ tripOvernights: [] });
+    if (getState().plan.route) planTrip();
+  };
+  const opts: (number | null)[] = [null];
+  for (let d = min; d <= max; d++) opts.push(d);
+  return (
+    <div className="ts-days" role="radiogroup" aria-label="How many days">
+      {opts.map((d) => {
+        const per = d ? hours / d : maxH;
+        return (
+          <button key={String(d)} role="radio" aria-checked={d === days} className={d === days ? 'on' : ''} onClick={() => pick(d)}>
+            <b>{d ? `${d} day${d > 1 ? 's' : ''}` : 'My pace'}</b>
+            <small className={d && per > 10 ? 'warn' : ''}>{d ? `${fmtDurationShort(per * 3600)} a day` : `≤ ${maxH} h a day`}</small>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 const toLocalInput = (t: number) => {
   const d = new Date(t);
@@ -45,16 +72,17 @@ export function TripSetup({ compact }: { compact?: boolean }) {
     setQ('');
     setHits([]);
     if (s.tripStyle === 'onego') updateSettings({ tripStyle: 'comfy' });
+    if (plan.tripDays === 1) updatePlan({ tripDays: null });
     setNights([...nights, { point: h.point, label: h.name, restDays: 0 }]);
   };
 
   if (compact && !open)
     return (
-      <button className="ts-collapsed" onClick={() => setOpen(true)}>
+      <button className="ts-collapsed" onClick={() => (setOpen(true), window.dispatchEvent(new CustomEvent('convoy:sheet', { detail: 'full' })))}>
         <span>
           <b>Trip setup</b>
           <small>
-            {STYLES.find((x) => x.v === s.tripStyle)?.t ?? 'Balanced'} · {BUDGETS.find((b) => b.v === s.tripHotelBudget)?.t ?? 'Any'} hotels · {s.tripTravellers} {s.tripTravellers === 1 ? 'person' : 'people'}
+            {plan.tripDays ? `${plan.tripDays} day${plan.tripDays > 1 ? 's' : ''}` : 'Your pace'} · {BUDGETS.find((b) => b.v === s.tripHotelBudget)?.t ?? 'Any'} hotels · {s.tripTravellers} {s.tripTravellers === 1 ? 'person' : 'people'}
             {nights.length ? ` · stay in ${nights.map((n) => n.label).join(', ')}` : ''}
           </small>
         </span>
@@ -77,16 +105,9 @@ export function TripSetup({ compact }: { compact?: boolean }) {
         <button className={s.tripVehicle === 'car' ? 'on' : ''} onClick={() => (setTripVehicle('car'), replan())}><span className="pl-mode-e" aria-hidden>🚗</span>Car</button>
       </div>
 
-      <h4 className="pl-h">How do you want to do it?</h4>
-      <div className="pl-tiles">
-        {STYLES.map((x) => (
-          <button key={x.v} className={(s.tripStyle ?? 'comfy') === x.v ? 'on' : ''} onClick={() => (updateSettings({ tripStyle: x.v }), replan())}>
-            <span>{x.e}</span>
-            <b>{x.t}</b>
-            <small>{x.s || `≈ ${s.tripMaxHours} h a day`}</small>
-          </button>
-        ))}
-      </div>
+      <h4 className="pl-h">How many days?</h4>
+      <p className="ts-hint">Pick a number and we'll share the riding out and find where to sleep each night.</p>
+      <DayPicker />
 
       <h4 className="pl-h">When do you leave?</h4>
       <input
@@ -101,7 +122,7 @@ export function TripSetup({ compact }: { compact?: boolean }) {
         }}
       />
 
-      {s.tripStyle !== 'onego' && (
+      {plan.tripDays !== 1 && (
         <>
           <h4 className="pl-h">Want to stay somewhere on the way?</h4>
           <p className="ts-hint">Add a town like Hyderabad. We’ll end a day there and plan the rest around it. Add a rest day to explore.</p>
@@ -132,11 +153,11 @@ export function TripSetup({ compact }: { compact?: boolean }) {
           </div>
 
           <h4 className="pl-h">What kind of hotel?</h4>
-          <div className="pl-tiles four">
+          <div className="pl-chips">
             {BUDGETS.map((b) => (
               <button key={b.v} className={(s.tripHotelBudget ?? 'any') === b.v ? 'on' : ''} onClick={() => (updateSettings({ tripHotelBudget: b.v }), replan())}>
-                <span>{b.e}</span>
-                <b>{b.t}</b>
+                <span className="pl-mode-e" aria-hidden>{b.e}</span>
+                {b.t}
               </button>
             ))}
           </div>

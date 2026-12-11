@@ -1,7 +1,7 @@
 // Ride: plan A → B on the map (Photon search, OSRM with Fastest / Curvy /
 // Twistiest, twistiness score), then slide to ride into turn-by-turn.
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ConvoyMap, type ConvoyMapHandle } from '../components/ConvoyMap';
@@ -11,12 +11,14 @@ import { Icon } from '../components/Icon';
 import { navBottom } from '../components/Grip';
 import { Segmented } from '../components/ui';
 import { FONT, NAV_H, shadow, useTheme } from '../theme';
-import { setPlan, setState, useApp } from '../state/store';
-import { addStop, clearPlan, here, plan, removeStop, startLocation, startNavigation, stopNavigation, swapEnds } from '../state/ride';
-import { TripList } from '../components/TripList';
+import { getState, setPlan, setState, useApp } from '../state/store';
+import { addStop, here, plan, startLocation, startNavigation, stopNavigation } from '../state/ride';
+import { RouteLegs } from '../components/RouteLegs';
+import { TripPlanner } from '../components/TripPlanner';
 import { STOP_META } from '../lib/trip';
 import { useCrew } from '../state/crew';
-import { fmtDist, fmtDuration, fmtDurationShort } from '../lib/geo';
+import { fmtDist, fmtDuration, fmtDurationShort, haversine } from '../lib/geo';
+import type { TripPlan } from '../lib/trip';
 import { maneuverIcon } from '../lib/navigation';
 import type { RouteStyle } from '../lib/routing';
 import { twistLabel } from '../lib/format';
@@ -40,14 +42,22 @@ export default function Ride() {
   const [search, setSearch] = useState<'from' | 'to' | 'stop' | null>(null);
   const [cardH, setCardH] = useState(0);
   const [topH, setTopH] = useState(0);
-  const { height: screenH } = useWindowDimensions();
+  const [planner, setPlanner] = useState(false);
   const bottom = navBottom(ins.bottom) + NAV_H + 12;
-  const params = useLocalSearchParams<{ search?: string }>();
+  const params = useLocalSearchParams<{ search?: string; plan?: string }>();
 
   useEffect(() => {
     setState({ hideNav: !!search });
     return () => setState({ hideNav: false });
   }, [search]);
+
+  // Home's trip card opens the planner.
+  useEffect(() => {
+    if (params.plan) {
+      setPlanner(true);
+      router.setParams({ plan: undefined });
+    }
+  }, [params.plan]);
 
   // Home's "Where to?" opens the search straight away.
   useEffect(() => {
@@ -97,25 +107,7 @@ export default function Ride() {
               </Pressable>
             ) : (
               <View style={[styles.legs, { backgroundColor: t.surface }, shadow(t, 1.5)]}>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Leg dot="from" label={p.from ? p.from.name : fix ? 'My location' : 'My location (finding you…)'} onPress={() => setSearch('from')} />
-                  {p.stops.map((st, i) => (
-                    <Leg key={`${st.id}-${i}`} dot="stop" n={i + 1} label={st.name} onPress={() => {}} onRemove={() => removeStop(i)} />
-                  ))}
-                  <Leg dot="to" label={p.to.name} onPress={() => setSearch('to')} />
-                  <Pressable onPress={() => setSearch('stop')} style={styles.addStop} accessibilityLabel="Add a stop">
-                    <Icon.plus size={16} color={t.accent} />
-                    <Text style={{ fontFamily: FONT.semibold, fontSize: 13.5, color: t.accent }}>Add stop</Text>
-                  </Pressable>
-                </View>
-                <View style={{ gap: 6, alignItems: 'center' }}>
-                  <Pressable hitSlop={6} onPress={clearPlan} style={[styles.legBtn, { backgroundColor: t.surface2 }]} accessibilityLabel="Clear route">
-                    <Icon.close size={17} color={t.text2} />
-                  </Pressable>
-                  <Pressable hitSlop={6} onPress={swapEnds} style={[styles.legBtn, { backgroundColor: t.surface2 }]} accessibilityLabel="Swap start and destination">
-                    <Icon.swap size={17} color={t.text2} />
-                  </Pressable>
-                </View>
+                <RouteLegs onSearch={(f) => setSearch(f === 'night' ? 'stop' : f)} />
               </View>
             )}
           </View>
@@ -140,35 +132,35 @@ export default function Ride() {
           ) : null}
 
           {p.to ? (
-            <View onLayout={(e) => setCardH(e.nativeEvent.layout.height)} style={[styles.card, { bottom, backgroundColor: t.surface, maxHeight: Math.max(260, screenH - bottom - ins.top - topH - 40) }, shadow(t, 1.5)]}>
-              <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 14 }} showsVerticalScrollIndicator={false}>
-                <Segmented value={p.style} options={STYLES} onChange={(v) => void plan(v)} />
-                {p.busy ? (
-                  <View style={styles.busy}>
-                    <ActivityIndicator color={t.text3} />
-                    <Text numberOfLines={1} style={{ flex: 1, fontFamily: FONT.medium, color: t.text3 }}>{p.progress || 'Finding roads…'}</Text>
+            <View onLayout={(e) => setCardH(e.nativeEvent.layout.height)} style={[styles.card, { bottom, backgroundColor: t.surface }, shadow(t, 1.5)]}>
+              <Segmented value={p.style} options={STYLES} onChange={(v) => void plan(v)} />
+              {p.busy ? (
+                <View style={styles.busy}>
+                  <ActivityIndicator color={t.text3} />
+                  <Text numberOfLines={1} style={{ flex: 1, fontFamily: FONT.medium, color: t.text3 }}>{p.progress || 'Finding roads…'}</Text>
+                </View>
+              ) : p.error ? (
+                <Text style={{ fontFamily: FONT.medium, color: t.bad, fontSize: 13.5 }}>{p.error}</Text>
+              ) : p.route ? (
+                <>
+                  <View style={styles.facts}>
+                    <Fact v={fmtDist(p.route.distanceM, units)} k="distance" />
+                    <Fact v={fmtDurationShort(p.route.durationS)} k="riding" />
+                    <Fact v={`${p.route.curvature.score}`} k={`twisty · ${twistLabel(p.route.curvature.score).toLowerCase()}`} />
                   </View>
-                ) : p.error ? (
-                  <Text style={{ fontFamily: FONT.medium, color: t.bad, fontSize: 13.5 }}>{p.error}</Text>
-                ) : p.route ? (
-                  <>
-                    <View style={styles.facts}>
-                      <Fact v={fmtDist(p.route.distanceM, units)} k="distance" />
-                      <Fact v={fmtDurationShort(p.route.durationS)} k="riding" />
-                      <Fact v={String(p.route.curvature.bends)} k="bends" />
-                    </View>
-                    <View style={{ gap: 6 }}>
-                      <View style={[styles.twistBar, { backgroundColor: t.surface2 }]}>
-                        <View style={{ width: `${Math.max(3, p.route.curvature.score)}%`, height: '100%', borderRadius: 4, backgroundColor: t.acc }} />
-                      </View>
-                      <Text style={{ fontFamily: FONT.medium, fontSize: 13, color: t.text3 }}>
-                        Twistiness <Text style={{ fontFamily: FONT.bold, color: t.text }}>{p.route.curvature.score}</Text>/100 · {twistLabel(p.route.curvature.score)}
+                  <Pressable onPress={() => setPlanner(true)} style={({ pressed }) => [styles.planRow, { backgroundColor: t.surface2, opacity: pressed ? 0.8 : 1 }]} accessibilityLabel="Open the trip plan">
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text numberOfLines={1} style={{ fontFamily: FONT.bold, fontSize: 15, color: t.text }}>
+                        {p.trip && p.trip.days > 1 ? `${p.trip.days}-day trip plan` : 'Trip plan'}
                       </Text>
+                      <Text numberOfLines={1} style={{ fontFamily: FONT.medium, fontSize: 12.5, color: t.text3 }}>{planSummary(p.trip)}</Text>
                     </View>
-                    <TripList />
-                  </>
-                ) : null}
-              </ScrollView>
+                    <View style={[styles.planGo, { backgroundColor: t.inv }]}>
+                      <Icon.arrow size={18} color={t.onInv} />
+                    </View>
+                  </Pressable>
+                </>
+              ) : null}
               <SlideButton label="Slide to ride" disabled={!p.route || p.busy} onDone={() => p.route && void startNavigation(p.route)} />
             </View>
           ) : null}
@@ -185,39 +177,26 @@ export default function Ride() {
               if (hit) addStop(hit);
               return;
             }
-            if (search === 'to') setPlan({ to: hit, route: null, error: null });
-            else setPlan({ from: hit, route: null, error: null });
+            if (search === 'to') {
+              setPlan({ to: hit, route: null, error: null, days: null, nights: [] });
+              // A trip, not a spin: open the full planner straight away.
+              const h = getState().plan.from?.point ?? here();
+              if (hit && h && haversine(h, hit.point) > 120_000) setPlanner(true);
+            } else setPlan({ from: hit, route: null, error: null, nights: [] });
             void plan();
           }}
         />
       ) : null}
+      <TripPlanner open={planner} onClose={() => setPlanner(false)} />
     </View>
   );
 }
 
-function Leg({ dot, n, label, onPress, onRemove }: { dot: 'from' | 'stop' | 'to'; n?: number; label: string; onPress: () => void; onRemove?: () => void }) {
-  const t = useTheme();
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.leg, { borderBottomColor: t.line, opacity: pressed ? 0.6 : 1 }]}>
-      <View style={styles.legDot}>
-        {dot === 'from' ? (
-          <View style={{ width: 12, height: 12, borderRadius: 6, borderWidth: 3, borderColor: t.blue }} />
-        ) : dot === 'to' ? (
-          <Icon.pin size={17} color={t.accent} />
-        ) : (
-          <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: t.text, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ fontFamily: FONT.bold, fontSize: 10, color: t.text }}>{n}</Text>
-          </View>
-        )}
-      </View>
-      <Text numberOfLines={1} style={{ flex: 1, fontFamily: dot === 'to' ? FONT.bold : FONT.semibold, fontSize: 15, color: t.text }}>{label}</Text>
-      {onRemove ? (
-        <Pressable hitSlop={8} onPress={onRemove} accessibilityLabel={`Remove stop ${label}`}>
-          <Icon.close size={16} color={t.text3} />
-        </Pressable>
-      ) : null}
-    </Pressable>
-  );
+function planSummary(trip: TripPlan | null) {
+  if (!trip) return 'Working out breaks, fuel and stays…';
+  const n = (k: string) => trip.stops.filter((x) => x.kind === k || (x.also as string[]).includes(k)).length;
+  const bits = [n('break') && `${n('break')} breaks`, n('fuel') && `${n('fuel')} fuel`, n('lunch') && 'lunch', n('overnight') && `${n('overnight')} night${n('overnight') > 1 ? 's' : ''}`].filter(Boolean);
+  return (bits.length ? bits.join(' · ') : 'No stops needed') + ' · days, hotels, food';
 }
 
 function Fact({ v, k }: { v: string; k: string }) {
@@ -289,11 +268,9 @@ function NavigationHud() {
 
 const styles = StyleSheet.create({
   top: { position: 'absolute', left: 16, right: 16, gap: 8 },
-  legs: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderRadius: 26, paddingVertical: 6, paddingLeft: 14, paddingRight: 8 },
-  leg: { height: 42, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  legDot: { width: 20, alignItems: 'center' },
-  legBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
-  addStop: { height: 38, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 30 },
+  legs: { borderRadius: 26, paddingVertical: 4, paddingLeft: 14, paddingRight: 8 },
+  planRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 12, paddingLeft: 16, paddingRight: 10 },
+  planGo: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   where: { height: 56, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20 },
   locate: { position: 'absolute', right: 16, width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   card: { position: 'absolute', left: 14, right: 14, borderRadius: 28, padding: 14, gap: 14 },

@@ -24,7 +24,7 @@ const Time = ({ t }: { t: number }) => {
   return (
     <>
       {c.hm}
-      {c.ap && <small>{c.ap}</small>}
+      {c.ap && <small> {c.ap}</small>}
     </>
   );
 };
@@ -60,12 +60,13 @@ export function TripItinerary() {
       <TripSetup compact />
 
       <div className="trip-summary">
+        <div><b>{trip.days}</b><small>{trip.days === 1 ? 'day' : 'days'}</small></div>
         <div><b>{fmtDurationShort(trip.ridingS)}</b><small>riding</small></div>
-        <div><b>{fmtDurationShort(trip.stoppedS)}</b><small>stops</small></div>
-        <div><b>{fuelStops}</b><small>fuel</small></div>
-        <div><b>{breaks}</b><small>breaks</small></div>
-        <div><b><Time t={trip.arriveAt} /></b><small>{new Date(trip.arriveAt).toLocaleDateString([], { weekday: 'short' })} arrival</small></div>
+        <div><b>{time(trip.arriveAt)}</b><small>arrive {new Date(trip.arriveAt).toLocaleDateString([], { weekday: 'short' })}</small></div>
       </div>
+      <p className="trip-sub">
+        {breaks} break{breaks === 1 ? '' : 's'} · {fuelStops} fuel stop{fuelStops === 1 ? '' : 's'} · {fmtDurationShort(trip.stoppedS)} stopped{trip.days > 1 ? ` · ${trip.days - 1} night${trip.days > 2 ? 's' : ''}` : ''}
+      </p>
 
       {days.map((stops, di) => {
         const first = stops[0];

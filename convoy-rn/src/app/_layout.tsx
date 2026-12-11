@@ -19,6 +19,7 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { Grip } from '../components/Grip';
 import { MiniPlayer } from '../components/MiniPlayer';
+import { InAppBrowser } from '../components/InAppBrowser';
 import { Logo } from '../components/Icon';
 import { FONT, useTheme } from '../theme';
 import { getState, loadSettings, setState, useApp } from '../state/store';
@@ -88,6 +89,7 @@ function Shell() {
         <Tabs.Screen name="garage" options={{ title: 'Garage' }} />
       </Tabs>
       <PlayerDock />
+      <InAppBrowser />
       <Toast />
     </View>
   );

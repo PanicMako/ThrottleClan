@@ -42,33 +42,40 @@ function Overview() {
         <h2>Garage</h2>
       </header>
 
+      {/* You: tap to open your profile, rides and photos. */}
+      <button className="me-card" onClick={() => setState({ tab: 'rides' })}>
+        <span className="me-av" style={{ ['--c' as string]: s.color }}>{(s.riderName.trim() || '?').slice(0, 1).toUpperCase()}</span>
+        <span className="me-txt">
+          <b>{s.riderName.trim() || 'Add your name'}</b>
+          <small>Profile, ride log and photos</small>
+        </span>
+        <Icon.chevron />
+      </button>
+
       <div className="vcard">
         <div className="vph" style={{ backgroundImage: `url(${photo(car ? 'vehicle-car' : 'vehicle-bike')})` }}>
-          <span className="vtag">Your ride</span>
-        </div>
-        <div className="vinfo">
-          <div>
-            <input className="vname" value={s.bike} placeholder={car ? 'Name your car' : 'Name your bike'} maxLength={48} onChange={(e) => updateSettings({ bike: e.target.value })} aria-label="Vehicle name" />
-            <small className="muted">{car ? 'Car' : 'Motorcycle'} · plans breaks and fuel for you</small>
-          </div>
-          <div className="seg2" role="group" aria-label="Vehicle type">
-            <button className={!car ? 'on' : ''} onClick={() => setTripVehicle('motorcycle')} aria-label="Motorcycle">
-              <Icon.bike />
+          <div className="vtype" role="group" aria-label="Vehicle type">
+            <button className={!car ? 'on' : ''} onClick={() => setTripVehicle('motorcycle')} aria-pressed={!car}>
+              <span aria-hidden>🏍️</span> Bike
             </button>
-            <button className={car ? 'on' : ''} onClick={() => setTripVehicle('car')} aria-label="Car">
-              <Icon.car />
+            <button className={car ? 'on' : ''} onClick={() => setTripVehicle('car')} aria-pressed={car}>
+              <span aria-hidden>🚙</span> Car
             </button>
           </div>
+          <label className="vname-wrap">
+            <small>Your {car ? 'car' : 'bike'}</small>
+            <input className="vname" value={s.bike} placeholder={car ? 'Tap to name your car' : 'Tap to name your bike'} maxLength={48} onChange={(e) => updateSettings({ bike: e.target.value })} aria-label="Vehicle name" />
+          </label>
         </div>
         <div className="vstats">
           <span>
-            <b>{s.tripTankKm} km</b>tank range
+            <b>{s.tripTankKm} km</b>on a tank
           </span>
           <span>
-            <b>{fmtBreak(brk)}</b>between breaks
+            <b>{fmtBreak(brk)}</b>break every
           </span>
           <span>
-            <b>{s.tripDaylight ? 'Daylight' : 'Any time'}</b>riding hours
+            <b>{s.tripDaylight ? 'Daylight' : 'Any time'}</b>riding
           </span>
         </div>
       </div>

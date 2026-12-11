@@ -160,7 +160,7 @@ export function reorderWaypoint(id: string, dir: -1 | 1) {
 export function clearPlan() {
   cancelPlanning();
   tripAbort?.abort();
-  updatePlan({ waypoints: [], route: null, error: null, name: '', trip: null, tripPlaces: null });
+  updatePlan({ waypoints: [], route: null, error: null, name: '', trip: null, tripPlaces: null, tripDays: null });
   setState({ pins: [], place: null });
 }
 
@@ -189,6 +189,14 @@ export function planTrip(departAt?: number) {
   if (!route) return;
   const dep = departAt ?? plan.tripDepartAt ?? defaultDeparture();
   const style = settings.tripStyle ?? 'comfy';
+  // "Finish in N days": share the riding evenly and let each day run late
+  // enough to fit it (no sunset cut-off when you ask for long days).
+  const perDay = plan.tripDays ? (route.durationS * settings.tripPace) / 3600 / plan.tripDays : 0;
+  const days = perDay
+    ? plan.tripDays === 1
+      ? { maxRideHoursPerDay: 24, rideUntilMin: 48 * 60, daylight: false }
+      : { maxRideHoursPerDay: Math.max(2, perDay + 0.25), rideUntilMin: perDay > 9 ? 23 * 60 + 30 : 21 * 60, daylight: perDay <= 7 && settings.tripDaylight, ...(perDay > 10 ? { dayStartMin: 5 * 60 } : {}) }
+    : {};
   const trip = scheduleTrip(route, {
     departAt: dep,
     breakEveryMin: settings.tripBreakEveryMin,
@@ -204,6 +212,7 @@ export function planTrip(departAt?: number) {
     dayStartMin: hhmm(settings.tripDayStart, 420),
     pace: settings.tripPace,
     daylight: style === 'onego' ? false : settings.tripDaylight,
+    ...days,
     overnights: (plan.tripOvernights ?? []).flatMap((o) => {
       const pr = projectOnPolyline(o.point, route.geometry);
       // Towns well off this route are ignored (the route changed since).

@@ -1,82 +1,108 @@
 // The ride's plan, stop by stop (after the web app's TripItinerary): when you
 // leave, every rest break, fuel stop, lunch and overnight stay with a real
 // place for each, other nearby options, and hotel booking links for nights.
-import { useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FONT, useTheme } from '../theme';
+import { openInApp } from './InAppBrowser';
 import { setSettings, useApp } from '../state/store';
-import { chooseStopPlace, setDeparture, plan as replan } from '../state/ride';
+import { chooseStopPlace, replanTrip } from '../state/ride';
 import { STOP_META, findPlaces, prettyType, type Poi, type TripStop } from '../lib/trip';
 import { BUDGETS, TIER_LABEL, bookingLinks, hotelTier, sortByBudget, townOf, type HotelBudget } from '../lib/hotels';
-import { fmtDist } from '../lib/geo';
+import { fmtDist, fmtDurationShort, type LatLng } from '../lib/geo';
+import { photonReverse } from '../lib/geocode';
 
-const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-const dayName = (t: number) => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+/** Google Maps page for a place: ratings, reviews, photos, opening hours. */
+export const reviewsUrl = (name: string, p: LatLng) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name} ${p[0].toFixed(5)},${p[1].toFixed(5)}`)}`;
 
-function tomorrowAt(h: number) {
+export const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+export const dayName = (t: number) => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+
+export function tomorrowAt(h: number) {
   const d = new Date();
   d.setDate(d.getDate() + 1);
   d.setHours(h, 0, 0, 0);
   return d.getTime();
 }
 
+/** Town names for overnight points without an address, looked up once. */
+const townCache = new Map<string, string>();
+function useTown(point: LatLng | null, known?: string) {
+  const base = useApp((s) => s.settings.photonUrl);
+  const key = point ? `${point[0].toFixed(3)},${point[1].toFixed(3)}` : '';
+  const [name, setName] = useState(known || townCache.get(key) || '');
+  useEffect(() => {
+    if (known || !point) return;
+    if (townCache.has(key)) return setName(townCache.get(key)!);
+    let live = true;
+    void photonReverse(base, point).then((n) => {
+      const town = n.split(', ').slice(-2, -1)[0] || n.split(', ')[0];
+      townCache.set(key, town);
+      if (live) setName(town);
+    });
+    return () => {
+      live = false;
+    };
+  }, [key, known]);
+  return name;
+}
+
+/** The ride day by day: where each day starts and ends, its stops and the night's stay. */
 export function TripList() {
   const t = useTheme();
   const p = useApp((s) => s.plan);
   const units = useApp((s) => s.settings.units);
-  const vehicle = useApp((s) => s.settings.vehicle);
   const trip = p.trip;
   if (!trip || !p.route) return null;
-
-  const counts = (k: TripStop['kind']) => trip.stops.filter((s) => s.kind === k || s.also.includes(k)).length;
-  const parts = [
-    trip.days > 1 ? `${trip.days} days` : null,
-    counts('break') ? `${counts('break')} break${counts('break') === 1 ? '' : 's'}` : null,
-    counts('fuel') ? `${counts('fuel')} fuel` : null,
-    counts('lunch') ? 'lunch' : null,
-    counts('overnight') ? `${counts('overnight')} night${counts('overnight') === 1 ? '' : 's'}` : null,
-  ].filter(Boolean);
-
-  const leave = p.departAt;
-  const in1h = Date.now() + 3600e3;
-  const t6 = tomorrowAt(6);
-  const DEPART: { label: string; at: number | null; on: boolean }[] = [
-    { label: 'Leave now', at: null, on: leave === null },
-    { label: 'In 1 hour', at: in1h, on: leave !== null && Math.abs(leave - in1h) < 30 * 60e3 },
-    { label: 'Tomorrow 6 am', at: t6, on: leave === t6 },
-  ];
-
+  const byDay = new Map<number, TripStop[]>();
+  for (const s of trip.stops) byDay.set(s.day, [...(byDay.get(s.day) ?? []), s]);
+  const days = [...byDay.keys()].sort((a, b) => a - b);
   return (
-    <View style={{ gap: 10 }}>
-      <View style={styles.headRow}>
-        <Text style={{ fontFamily: FONT.extrabold, fontSize: 17, color: t.text, flex: 1 }}>Your stops</Text>
-        {p.tripBusy ? <ActivityIndicator size="small" color={t.text3} /> : null}
-      </View>
-      <Text style={{ fontFamily: FONT.medium, fontSize: 13, color: t.text3, marginTop: -6 }}>
-        {parts.length ? parts.join(' · ') : 'Short ride, no stops needed'} · arrive {trip.days > 1 ? `${dayName(trip.arriveAt)}, ` : ''}{time(trip.arriveAt)}
-      </Text>
-      <View style={styles.chips}>
-        {DEPART.map((d) => (
-          <Pressable key={d.label} onPress={() => setDeparture(d.at)} style={[styles.chip, { backgroundColor: d.on ? t.inv : t.surface2 }]}>
-            <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: d.on ? t.onInv : t.text }}>{d.label}</Text>
-          </Pressable>
-        ))}
-      </View>
-
-      <View>
-        {trip.stops.map((s, i) => (
-          <StopRow key={s.id} s={s} first={i === 0} last={i === trip.stops.length - 1} multiDay={trip.days > 1} units={units} prevDay={i > 0 ? trip.stops[i - 1].day : s.day} />
-        ))}
-      </View>
+    <View style={{ gap: 12 }}>
+      {days.map((d, i) => {
+        const stops = byDay.get(d)!;
+        const prevNight = i > 0 ? byDay.get(days[i - 1])!.at(-1)! : null;
+        return <DayCard key={d} day={d} stops={stops} start={prevNight} startName={p.from?.name ?? 'Start'} endName={p.to?.name ?? 'Destination'} units={units} multi={days.length > 1} />;
+      })}
       <DestinationStays />
-      <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: t.text3 }}>
-        Breaks follow road-safety advice for a {vehicle === 'car' ? 'car' : 'motorcycle'} (Garage → Vehicle). Places come from OpenStreetMap; check opening hours before you rely on one.
-      </Text>
+      <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: t.text3 }}>Places come from OpenStreetMap. Tap Reviews to see Google ratings, and check opening hours before you rely on a stop.</Text>
     </View>
   );
 }
 
-function StopRow({ s, first, last, multiDay, units, prevDay }: { s: TripStop; first: boolean; last: boolean; multiDay: boolean; units: 'metric' | 'imperial'; prevDay: number }) {
+function DayCard({ day, stops, start, startName, endName, units, multi }: { day: number; stops: TripStop[]; start: TripStop | null; startName: string; endName: string; units: 'metric' | 'imperial'; multi: boolean }) {
+  const t = useTheme();
+  const first = start ?? stops[0];
+  const last = stops.at(-1)!;
+  const fromTown = useTown(start ? (start.poi?.point ?? start.point) : null, start ? start.label || townOf(start.poi) : startName === 'Start' ? 'My location' : startName);
+  const toTown = useTown(last.kind === 'end' ? null : (last.poi?.point ?? last.point), last.kind === 'end' ? endName : last.label || townOf(last.poi));
+  const km = last.alongM - (start?.alongM ?? 0);
+  const onRoad = last.arriveAt - (start ? start.departAt : first.departAt);
+  const body = stops.filter((s) => !(start && s.kind === 'start'));
+  return (
+    <View style={[styles.day, { backgroundColor: t.surface, borderColor: t.line }]}>
+      {multi ? (
+        <View style={{ gap: 2, marginBottom: 4 }}>
+          <Text style={{ fontFamily: FONT.bold, fontSize: 12, letterSpacing: 0.6, textTransform: 'uppercase', color: t.accent }}>
+            Day {day} · {dayName(start ? start.departAt : first.departAt)}
+          </Text>
+          <Text numberOfLines={1} style={{ fontFamily: FONT.extrabold, fontSize: 18, letterSpacing: -0.4, color: t.text }}>
+            {fromTown || '…'} → {toTown || '…'}
+          </Text>
+          <Text style={{ fontFamily: FONT.medium, fontSize: 13, color: t.text3 }}>
+            {fmtDist(km, units)} · {fmtDurationShort(onRoad / 1000)} on the road · {time(start ? start.departAt : first.departAt)}–{time(last.arriveAt)}
+          </Text>
+        </View>
+      ) : null}
+      {start ? <StopRow s={{ ...start, kind: 'start', also: [] }} first last={false} units={units} leaveLabel={`Leave ${fromTown || ''}`.trim()} /> : null}
+      {body.map((s, i) => (
+        <StopRow key={s.id} s={s} first={!start && i === 0} last={i === body.length - 1} units={units} />
+      ))}
+    </View>
+  );
+}
+
+function StopRow({ s, first, last, units, leaveLabel }: { s: TripStop; first: boolean; last: boolean; units: 'metric' | 'imperial'; leaveLabel?: string }) {
   const t = useTheme();
   const [open, setOpen] = useState(false);
   const meta = STOP_META[s.kind];
@@ -84,7 +110,7 @@ function StopRow({ s, first, last, multiDay, units, prevDay }: { s: TripStop; fi
   const stopMin = Math.round((s.departAt - s.arriveAt) / 60000);
   const canOpen = (s.options?.length ?? 0) > 0 || s.kind === 'overnight';
   const title =
-    s.kind === 'start' ? 'Leave' : s.kind === 'end' ? 'Arrive' : s.kind === 'overnight' ? `Overnight${townOf(s.poi) ? ` in ${townOf(s.poi)}` : ''}` : meta.label + (extra.length ? ` + ${extra.join(' + ')}` : '');
+    s.kind === 'start' ? leaveLabel || 'Leave' : s.kind === 'end' ? 'Arrive' : s.kind === 'overnight' ? `Overnight${townOf(s.poi) ? ` in ${townOf(s.poi)}` : ''}` : meta.label + (extra.length ? ` + ${extra.join(' + ')}` : '');
   const sub =
     s.kind === 'start' || s.kind === 'end'
       ? fmtDist(s.alongM, units) + (s.kind === 'end' ? ' ridden' : '')
@@ -96,14 +122,9 @@ function StopRow({ s, first, last, multiDay, units, prevDay }: { s: TripStop; fi
 
   return (
     <>
-      {multiDay && s.day !== prevDay ? (
-        <Text style={{ fontFamily: FONT.bold, fontSize: 12.5, color: t.text3, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 6, marginBottom: 4 }}>
-          Day {s.day + 1} · {dayName(s.arriveAt)}
-        </Text>
-      ) : null}
       <Pressable disabled={!canOpen} onPress={() => setOpen((o) => !o)} style={({ pressed }) => [styles.stop, { opacity: pressed ? 0.75 : 1 }]}>
         <View style={styles.timeCol}>
-          <Text style={{ fontFamily: FONT.bold, fontSize: 13.5, color: t.text }}>{time(s.kind === 'start' ? s.departAt : s.arriveAt)}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: FONT.bold, fontSize: 13.5, color: t.text }}>{time(s.kind === 'start' ? s.departAt : s.arriveAt)}</Text>
           {stopMin > 0 && !first && !last && s.kind !== 'overnight' ? <Text style={{ fontFamily: FONT.medium, fontSize: 11.5, color: t.text3 }}>{stopMin} min</Text> : null}
         </View>
         <View style={styles.rail}>
@@ -140,7 +161,7 @@ function StopDetail({ s, units }: { s: TripStop; units: 'metric' | 'imperial' })
                 key={b.v}
                 onPress={() => {
                   setSettings({ hotelBudget: b.v as HotelBudget });
-                  void replan();
+                  replanTrip();
                 }}
                 style={[styles.chip, { backgroundColor: budget === b.v ? t.inv : t.surface }]}
               >
@@ -169,8 +190,8 @@ function PoiRow({ o, on, units, hotel, onPress }: { o: Poi; on: boolean; units: 
           {[hotel ? TIER_LABEL[hotelTier(o)] : prettyType(o.type), o.offRouteM > 150 ? `${fmtDist(o.offRouteM, units)} off route` : 'on the way'].join(' · ')}
         </Text>
       </View>
-      <Pressable hitSlop={6} onPress={() => void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${o.point[0]},${o.point[1]}`)} accessibilityLabel={`Open ${o.name} in maps`}>
-        <Text style={{ fontFamily: FONT.semibold, fontSize: 12.5, color: t.accent }}>Map</Text>
+      <Pressable hitSlop={6} onPress={() => openInApp(reviewsUrl(o.name, o.point))} accessibilityLabel={`Google reviews for ${o.name}`}>
+        <Text style={{ fontFamily: FONT.semibold, fontSize: 12.5, color: t.accent }}>Reviews ↗</Text>
       </Pressable>
     </Pressable>
   );
@@ -185,7 +206,7 @@ function BookingLinks({ hotel, town, checkIn, nights }: { hotel?: string; town: 
       <Text style={{ fontFamily: FONT.semibold, fontSize: 12.5, color: t.text3 }}>Book for {new Date(checkIn).toLocaleDateString([], { day: 'numeric', month: 'short' })}</Text>
       <View style={styles.chips}>
         {links.map((l) => (
-          <Pressable key={l.id} onPress={() => void Linking.openURL(l.url)} style={[styles.chip, { backgroundColor: l.id === 'google' ? t.inv : t.surface }]}>
+          <Pressable key={l.id} onPress={() => openInApp(l.url)} style={[styles.chip, { backgroundColor: l.id === 'google' ? t.inv : t.surface }]}>
             <Text style={{ fontFamily: FONT.semibold, fontSize: 12.5, color: l.id === 'google' ? t.onInv : t.text }}>{l.label} ↗</Text>
           </Pressable>
         ))}
@@ -243,10 +264,11 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { height: 34, paddingHorizontal: 12, borderRadius: 999, justifyContent: 'center' },
   stop: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
-  timeCol: { width: 50, alignItems: 'flex-end', paddingTop: 10 },
+  timeCol: { width: 62, alignItems: 'flex-end', paddingTop: 10 },
   rail: { width: 30, alignItems: 'center' },
   railLine: { width: 2, flex: 1 },
   dot: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  day: { borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, padding: 14, gap: 2 },
   detail: { borderRadius: 18, padding: 12, gap: 8, marginVertical: 6 },
   poi: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 14, borderWidth: 1 },
 });

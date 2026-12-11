@@ -24,12 +24,27 @@ const GENRES = ['bollywood', 'rock', 'pop', 'lofi', 'classic rock', 'electronic'
 
 export function MusicView() {
   const [tab, setTab] = useState<'songs' | 'library' | 'radio' | 'files' | 'queue'>('songs');
+  const m = useMusic();
+  const [big, setBig] = useState(false);
+  const playing = !!m.queue[m.index];
   return (
     <div className="panel-scroll">
       <div className="panel-title">
         <h2>Music</h2>
       </div>
-      <NowPlaying onQueue={() => setTab('queue')} />
+      {/* Search comes first; the player stays small until you open it. */}
+      {playing &&
+        (big ? (
+          <>
+            <NowPlaying onQueue={() => setTab('queue')} />
+            <button className="link np-toggle" onClick={() => setBig(false)}>Hide player ▴</button>
+          </>
+        ) : (
+          <div className="np-mini-wrap">
+            <NowPlaying compact />
+            <button className="np-open" onClick={() => setBig(true)} aria-label="Open the full player">▾</button>
+          </div>
+        ))}
       <Segmented
         value={tab === 'queue' ? ('' as typeof tab) : tab}
         onChange={setTab}

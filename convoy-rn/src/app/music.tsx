@@ -1,7 +1,6 @@
 // Music: YouTube Music search (InnerTube, as the web app's ytmusic.ts),
 // liked songs, your playlists and recents. Plays through YouTube's embed.
 import { useEffect, useRef, useState } from 'react';
-import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Btn, Card, Field, Page, Segmented, T, Title } from '../components/ui';
 import { Icon } from '../components/Icon';
@@ -89,16 +88,22 @@ export default function Music() {
             {busy ? <ActivityIndicator size="small" color={t.text3} /> : null}
           </View>
           {err ? <T muted>{err}</T> : null}
-          {!q.trim() ? <MoodGrid onPick={(m) => (setQ(''), void run(m.q, m.label))} /> : null}
+          {!q.trim() ? <MoodChips on={shelf} onPick={(m) => void run(m.q, m.label)} /> : null}
           {!q.trim() && lib.recent.length > 0 ? (
-            <View style={{ gap: 4 }}>
-              <T w="bold" size={17}>Jump back in</T>
-              {lib.recent.slice(0, 3).map((tr, i) => (
-                <Row key={`r-${tr.id}`} tr={tr} onPlay={() => music.playList(lib.recent, i)} onAdd={() => setAdding(tr)} />
-              ))}
+            <View style={{ gap: 10 }}>
+              <T w="extrabold" size={18}>Jump back in</T>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+                {lib.recent.slice(0, 10).map((tr, i) => (
+                  <Pressable key={`r-${tr.id}`} onPress={() => music.playList(lib.recent, i)} style={({ pressed }) => [{ width: 132, gap: 6, opacity: pressed ? 0.8 : 1 }]} accessibilityLabel={`Play ${tr.title}`}>
+                    <Art uri={tr.art} size={132} />
+                    <Text numberOfLines={1} style={{ fontFamily: FONT.bold, fontSize: 13.5, color: t.text }}>{tr.title}</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT.medium, fontSize: 12, color: t.text3, marginTop: -4 }}>{tr.artist}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
             </View>
           ) : null}
-          {shelf ? <T w="bold" size={17}>{shelf}</T> : null}
+          {shelf ? <T w="extrabold" size={18}>{shelf}</T> : null}
           {busy && !hits.length ? <T muted>Loading songs…</T> : null}
         </>
       )}
@@ -151,7 +156,7 @@ export default function Music() {
 }
 
 const MOODS: { label: string; q: string; c: [string, string] }[] = [
-  { label: 'Highway hits', q: 'Bollywood road trip', c: ['#ff3d7f', '#ffb13d'] },
+  { label: 'Road trip picks', q: 'Bollywood road trip', c: ['#ff3d7f', '#ffb13d'] },
   { label: 'Lo-fi cruise', q: 'Lo-fi drive', c: ['#7b5cff', '#3db8ff'] },
   { label: 'Punjabi power', q: 'Punjabi hits', c: ['#ff6f3d', '#ff3d7f'] },
   { label: 'Classic rock', q: 'Classic rock', c: ['#232326', '#6b6b70'] },
@@ -159,17 +164,21 @@ const MOODS: { label: string; q: string; c: [string, string] }[] = [
   { label: 'AR Rahman', q: 'AR Rahman', c: ['#b86bff', '#ff5c93'] },
 ];
 
-/** Big tappable moods: one tap fills the list below. */
-function MoodGrid({ onPick }: { onPick: (m: { q: string; label: string }) => void }) {
+/** Moods as chips, like a music app's genre row: one tap fills the list below. */
+function MoodChips({ on, onPick }: { on: string; onPick: (m: { q: string; label: string }) => void }) {
+  const t = useTheme();
   return (
-    <View style={styles.moods}>
-      {MOODS.map((m) => (
-        <Pressable key={m.label} onPress={() => onPick(m)} style={({ pressed }) => [styles.mood, { transform: [{ scale: pressed ? 0.97 : 1 }] }]} accessibilityLabel={`Play ${m.label}`}>
-          <LinearGradient colors={m.c} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-          <Text numberOfLines={2} style={{ fontFamily: FONT.extrabold, fontSize: 16, color: '#fff', letterSpacing: -0.4 }}>{m.label}</Text>
-        </Pressable>
-      ))}
-    </View>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ flexGrow: 0 }}>
+      {MOODS.map((m) => {
+        const sel = on === m.label;
+        return (
+          <Pressable key={m.label} onPress={() => onPick(m)} style={[styles.moodChip, { backgroundColor: sel ? t.inv : t.surface, borderColor: sel ? t.inv : t.line }]} accessibilityLabel={`Play ${m.label}`}>
+            <View style={[styles.moodDot, { backgroundColor: m.c[0] }]} />
+            <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: sel ? t.onInv : t.text }}>{m.label}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
   );
 }
 
@@ -272,8 +281,8 @@ function AddToPlaylist({ track, onClose }: { track: Track | null; onClose: () =>
 
 const styles = StyleSheet.create({
   search: { height: 52, borderRadius: 999, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 },
-  moods: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  mood: { width: '48.5%', height: 76, borderRadius: 20, overflow: 'hidden', padding: 14, justifyContent: 'flex-end' },
+  moodChip: { height: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
+  moodDot: { width: 10, height: 10, borderRadius: 5 },
   chip: { height: 40, paddingHorizontal: 16, borderRadius: 999, justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 8, borderRadius: 18 },
   iconBtn: { width: 34, height: 40, alignItems: 'center', justifyContent: 'center' },

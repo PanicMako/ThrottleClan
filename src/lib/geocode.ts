@@ -123,10 +123,12 @@ export function rankHits(hits: PlaceHit[], q: string, near?: LatLng): PlaceHit[]
     .map((h, i) => {
       const km = near ? haversine(near, h.point) / 1000 : undefined;
       const bigPlace = /^place:(city|town|state|country|county|district)$/.test(h.category) && h.name.toLowerCase().startsWith(qn);
-      const tier = km === undefined || bigPlace ? 0 : km < 150 ? 0 : km < 800 ? 1 : 2;
-      return { h: km === undefined ? h : { ...h, km }, i, tier, k: kindRank(h) };
+      // A town named like what you typed only jumps the queue if it's within
+      // reach: "Goa" from Vizag is the Indian state, not the town in the Philippines.
+      const tier = km === undefined ? 0 : bigPlace && km < 2500 ? 0 : km < 150 ? 0 : km < 800 ? 1 : km < 2500 ? 2 : 3;
+      return { h: km === undefined ? h : { ...h, km }, i, tier, k: kindRank(h), km: km ?? 0 };
     })
-    .sort((a, b) => a.tier - b.tier || a.k - b.k || a.i - b.i)
+    .sort((a, b) => a.tier - b.tier || a.k - b.k || (a.tier >= 2 ? a.km - b.km : a.i - b.i))
     .map((x) => x.h);
 }
 

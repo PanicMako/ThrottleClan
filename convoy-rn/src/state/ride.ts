@@ -9,8 +9,8 @@ import { Platform } from 'react-native';
 import { Navigator } from '../lib/navigation';
 import { planRoute, reroute, remainingVias, type Route, type RouteStyle } from '../lib/routing';
 import { DEFAULT_TRIP, VEHICLE_PRESETS, findPlacesForStops, scheduleTrip, type TripPlan } from '../lib/trip';
-import type { LatLng } from '../lib/geo';
-import { getState, setPlan, setState, toast, type Fix } from './store';
+import { cumulative, type LatLng } from '../lib/geo';
+import { activeMachine, getState, setPlan, setState, toast, type Fix } from './store';
 import { group } from './crew';
 
 const BG_TASK = 'convoy-background-location';
@@ -134,8 +134,20 @@ export async function plan(style?: RouteStyle) {
 /** Breaks, fuel, lunch and overnight stays along the route, then real places for each. */
 export function tripSettings() {
   const s = getState();
-  const v = VEHICLE_PRESETS[s.settings.vehicle];
-  return { ...DEFAULT_TRIP, ...v, departAt: s.plan.departAt ?? Date.now() };
+  const st = s.settings;
+  const v = VEHICLE_PRESETS[st.vehicle];
+  const m = activeMachine(st);
+  return {
+    ...DEFAULT_TRIP,
+    ...v,
+    ...(m ? { tankRangeKm: m.tankRangeKm } : {}),
+    ...(st.tripHoursPerDay ? { maxRideHoursPerDay: st.tripHoursPerDay } : {}),
+    ...(st.tripBreakEvery ? { breakEveryMin: st.tripBreakEvery } : {}),
+    lunch: st.tripLunch,
+    departAt: s.plan.departAt ?? Date.now(),
+    ...daysOverride(),
+    overnights: s.plan.nights,
+  };
 }
 async function planTrip(route: Route, signal: AbortSignal) {
   const trip = scheduleTrip(route, tripSettings());
@@ -163,7 +175,7 @@ export function chooseStopPlace(stopId: string, poiId: string) {
 
 export function clearPlan() {
   planAbort?.abort();
-  setPlan({ to: null, from: null, stops: [], route: null, error: null, busy: false, trip: null, tripBusy: false });
+  setPlan({ to: null, from: null, stops: [], days: null, nights: [], route: null, error: null, busy: false, trip: null, tripBusy: false });
 }
 
 export function swapEnds() {
@@ -175,10 +187,85 @@ export function swapEnds() {
   void plan();
 }
 
+/** Where along the route a point sits (index of the nearest route point). */
+function alongIndex(geom: LatLng[], pt: LatLng) {
+  const step = geom.length > 4000 ? 4 : 1;
+  let best = 0;
+  let bd = Infinity;
+  for (let i = 0; i < geom.length; i += step) {
+    const d = (geom[i][0] - pt[0]) ** 2 + (geom[i][1] - pt[1]) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/** Add a stop; with a route planned it slots in where you'd pass it. */
 export function addStop(hit: import('../lib/geocode').PlaceHit) {
   const p = getState().plan;
-  setPlan({ stops: [...p.stops, hit], route: null });
+  const g = p.route?.geometry;
+  const stops = [...p.stops, hit];
+  if (g?.length) stops.sort((a, b) => alongIndex(g, a.point) - alongIndex(g, b.point));
+  setPlan({ stops, route: null });
+  toast(`Added ${hit.name} to your route`);
   void plan();
+}
+
+/** Riding hours for the whole route at your pace. */
+export function rideHours(route: Route | null = getState().plan.route) {
+  if (!route) return 0;
+  const pace = VEHICLE_PRESETS[getState().settings.vehicle].pace;
+  return (route.durationS * pace) / 3600;
+}
+
+/**
+ * "Finish in N days": share the riding evenly over the days and let each day
+ * run late enough to fit it (no sunset cut-off when you ask for long days).
+ */
+function daysOverride() {
+  const { days, route } = getState().plan;
+  if (!days || !route) return {};
+  const perDay = rideHours(route) / days;
+  return {
+    maxRideHoursPerDay: Math.max(2, perDay + 0.25),
+    rideUntilMin: perDay > 9 ? 23 * 60 + 30 : 21 * 60,
+    daylight: perDay <= 7,
+    dayStartMin: perDay > 10 ? 5 * 60 : 6 * 60,
+  };
+}
+
+export function setDays(days: number | null) {
+  setPlan({ days });
+  replanTrip();
+}
+
+/** Sleep in this town: it becomes a fixed overnight stop on the route. */
+export function pinNight(hit: import('../lib/geocode').PlaceHit) {
+  const p = getState().plan;
+  const g = p.route?.geometry;
+  if (!g?.length) return;
+  const cum = cumulative(g);
+  const alongM = cum[alongIndex(g, hit.point)];
+  setPlan({ nights: [...p.nights.filter((n) => Math.abs(n.alongM - alongM) > 5000), { alongM, label: hit.name, restDays: 0 }].sort((a, b) => a.alongM - b.alongM) });
+  toast(`You'll sleep in ${hit.name}`);
+  replanTrip();
+}
+
+export function unpinNight(i: number) {
+  setPlan({ nights: getState().plan.nights.filter((_, j) => j !== i) });
+  replanTrip();
+}
+
+export function setRestDays(i: number, restDays: number) {
+  setPlan({ nights: getState().plan.nights.map((n, j) => (j === i ? { ...n, restDays } : n)) });
+  replanTrip();
+}
+
+/** Re-run the breaks/fuel/stays schedule after a preference changed. */
+export function replanTrip() {
+  setDeparture(getState().plan.departAt);
 }
 export function removeStop(i: number) {
   const p = getState().plan;
