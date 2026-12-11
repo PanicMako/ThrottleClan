@@ -7,9 +7,10 @@ import * as Speech from 'expo-speech';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Platform } from 'react-native';
 import { Navigator } from '../lib/navigation';
-import { planRoute, reroute, remainingVias, type Route, type RouteStyle } from '../lib/routing';
+import { planRoute, planRoundTrips, reroute, remainingVias, type Route, type RouteStyle } from '../lib/routing';
+import { placeName, type PlaceHit } from '../lib/geocode';
 import { DEFAULT_TRIP, VEHICLE_PRESETS, findPlacesForStops, scheduleTrip, type TripPlan } from '../lib/trip';
-import { cumulative, type LatLng } from '../lib/geo';
+import { bearing, cumulative, haversine, type LatLng } from '../lib/geo';
 import { activeMachine, getState, setPlan, setState, toast, type Fix } from './store';
 import { group } from './crew';
 
@@ -104,7 +105,7 @@ export async function plan(style?: RouteStyle) {
   const p = s.plan;
   const st = style ?? p.style;
   const from = p.from?.point ?? here();
-  if (!p.to) return;
+  if (!p.to && !p.loopKm) return;
   if (!from) {
     setPlan({ error: 'Waiting for your location. Allow location access, or pick a start point.', style: st });
     return;
@@ -113,7 +114,18 @@ export async function plan(style?: RouteStyle) {
   const ac = (planAbort = new AbortController());
   setPlan({ busy: true, error: null, style: st, progress: 'Finding roads…', trip: null, tripBusy: false });
   try {
-    const route = await planRoute([from, ...p.stops.map((x) => x.point), p.to.point], {
+    const opts = {
+      style: st,
+      avoidHighways: false,
+      avoidTolls: false,
+      avoidFerries: false,
+      endpoint: s.settings.routingUrl,
+      signal: ac.signal,
+      onProgress: (done: number, total: number, label: string) => setPlan({ progress: total > 1 ? `${label} (${done}/${total})` : label }),
+    };
+    const route = p.loopKm
+      ? (await planRoundTrips(from, { ...opts, targetKm: p.loopKm, heading: null }, 1))[0]
+      : await planRoute([from, ...p.stops.map((x) => x.point), p.to!.point], {
       style: st,
       avoidHighways: false,
       avoidTolls: false,
@@ -175,13 +187,13 @@ export function chooseStopPlace(stopId: string, poiId: string) {
 
 export function clearPlan() {
   planAbort?.abort();
-  setPlan({ to: null, from: null, stops: [], days: null, nights: [], route: null, error: null, busy: false, trip: null, tripBusy: false });
+  setPlan({ to: null, from: null, stops: [], days: null, nights: [], loopKm: null, route: null, error: null, busy: false, trip: null, tripBusy: false });
 }
 
 export function swapEnds() {
   const p = getState().plan;
   const from = p.from ?? (here() ? { id: 'me', name: 'My location', detail: '', point: here()!, kind: 'me', category: 'me' } : null);
-  if (!p.to || !from) return;
+  if (!p.to || !from || p.loopKm) return;
   // Swapping "My location" makes it the destination (ride home from there).
   setPlan({ from: p.to, to: from, stops: [...p.stops].reverse(), route: null });
   void plan();
@@ -352,4 +364,49 @@ async function doReroute(nav: Navigator, from: LatLng, alongM: number) {
   } catch {
     setState((s) => (s.nav ? { nav: { ...s.nav, rerouting: false } } : {}));
   }
+}
+
+
+// ------------------------------------------------------------------ ride ideas
+/** A ready-made ride for Home: a loop or a there-and-back of about N km. */
+export interface RideIdea {
+  route: Route;
+  start: LatLng;
+  name: string;
+  outBack: boolean;
+}
+const ideaCache = new Map<string, Promise<RideIdea[]>>();
+const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+
+/** A few different rides of about `km` from where you are (cached per place and distance). */
+export function suggestRides(km: number): Promise<RideIdea[]> | null {
+  const start = here();
+  if (!start) return null;
+  const key = `${start[0].toFixed(2)},${start[1].toFixed(2)}:${km}`;
+  let p = ideaCache.get(key);
+  if (!p) {
+    const s = getState().settings;
+    p = (async () => {
+      const routes = await planRoundTrips(start, { style: 'curvy', avoidHighways: false, avoidTolls: false, avoidFerries: false, endpoint: s.routingUrl, targetKm: km, heading: null, seed: Math.round(start[0] * 1000 + km) }, 3);
+      return Promise.all(
+        routes.map(async (route) => {
+          const outBack = route.routedVia.length === 3;
+          const far = route.geometry.reduce((a, b) => (haversine(b, start) > haversine(a, start) ? b : a), start);
+          const town = await placeName(s.photonUrl, far);
+          const dir = COMPASS[Math.round((((bearing(start, far) % 360) + 360) % 360) / 45) % 8];
+          return { route, start, outBack, name: town ? `${outBack ? 'To' : 'Via'} ${town.split(',')[0]}` : `${outBack ? 'Out' : 'Loop'} ${dir}` };
+        }),
+      );
+    })();
+    ideaCache.set(key, p);
+    p.catch(() => ideaCache.delete(key));
+  }
+  return p;
+}
+
+/** Put a ride idea in the planner as a round trip. */
+export function openRideIdea(idea: RideIdea, km: number) {
+  planAbort?.abort();
+  const to: PlaceHit = { id: `loop-${km}`, name: idea.name, detail: `Round trip · ${km} km`, point: idea.start, category: 'route:loop', kind: 'Round trip' };
+  setPlan({ from: null, to, stops: [], loopKm: km, days: null, nights: [], route: idea.route, trip: null, busy: false, progress: '', error: null });
 }

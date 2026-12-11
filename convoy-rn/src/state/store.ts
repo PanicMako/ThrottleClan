@@ -87,6 +87,8 @@ export interface Plan {
   days: number | null;
   /** Towns you chose to sleep in, with rest days. */
   nights: FixedOvernight[];
+  /** Round trip of about this many km from `from` (null = go to `to`). */
+  loopKm: number | null;
   style: RouteStyle;
   route: Route | null;
   busy: boolean;
@@ -121,7 +123,7 @@ let state: AppState = {
   settings: DEFAULT_SETTINGS,
   fix: null,
   locationDenied: false,
-  plan: { from: null, to: null, stops: [], departAt: null, days: null, nights: [], style: 'curvy', route: null, busy: false, progress: '', error: null, trip: null, tripBusy: false },
+  plan: { from: null, to: null, stops: [], departAt: null, days: null, nights: [], loopKm: null, style: 'curvy', route: null, busy: false, progress: '', error: null, trip: null, tripBusy: false },
   nav: null,
   toast: null,
   hideNav: false,
@@ -201,7 +203,7 @@ export function removeMachine(id: string) {
 
 export async function resetAll() {
   await AsyncStorage.clear();
-  setState({ settings: DEFAULT_SETTINGS, plan: { ...state.plan, from: null, to: null, stops: [], days: null, nights: [], route: null, error: null, trip: null } });
+  setState({ settings: DEFAULT_SETTINGS, plan: { ...state.plan, from: null, to: null, stops: [], days: null, nights: [], loopKm: null, route: null, error: null, trip: null } });
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;

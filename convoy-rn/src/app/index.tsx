@@ -9,6 +9,7 @@ import { setPlan, useApp } from '../state/store';
 import { useCrew } from '../state/crew';
 import { current, useMusic } from '../state/music';
 import { fmtDist, fmtDurationShort } from '../lib/geo';
+import { RideIdeas } from '../components/RideIdeas';
 
 function greeting() {
   const h = new Date().getHours();
@@ -23,6 +24,7 @@ export default function Home() {
   const to = useApp((x) => x.plan.to);
   const nav = useApp((x) => !!x.nav);
   const from = useApp((x) => x.plan.from);
+  const loopKm = useApp((x) => x.plan.loopKm);
   const trip = useApp((x) => x.plan.trip);
   const hasFix = useApp((x) => !!x.fix);
   const denied = useApp((x) => x.locationDenied);
@@ -83,7 +85,7 @@ export default function Home() {
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Text style={{ fontFamily: FONT.bold, fontSize: 12, letterSpacing: 0.6, textTransform: 'uppercase', color: t.onInv, opacity: 0.6 }}>{nav ? 'Riding now' : 'Your trip'}</Text>
             <Text numberOfLines={1} style={{ fontFamily: FONT.extrabold, fontSize: 18, letterSpacing: -0.4, color: t.onInv }}>
-              {from ? from.name : 'My location'} → {to.name}
+              {loopKm ? `${to.name} · round trip` : `${from ? from.name : 'My location'} → ${to.name}`}
             </Text>
             {route ? (
               <Text numberOfLines={1} style={{ fontFamily: FONT.medium, fontSize: 13, color: t.onInv, opacity: 0.7 }}>
@@ -96,6 +98,8 @@ export default function Home() {
           </View>
         </Pressable>
       ) : null}
+
+      <RideIdeas />
 
       <View style={styles.quick}>
         <Tile label="Crew" sub={crew.room ? `${crew.room.members.filter((m) => m.online).length} online` : 'Ride together'} onPress={() => router.navigate('/crew')} icon={<Glyph.crew size={22} color={t.text} />} dot={crew.room ? t.ok : undefined} />

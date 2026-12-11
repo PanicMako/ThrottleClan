@@ -123,7 +123,7 @@ export function TripPlanner({ open, onClose }: { open: boolean; onClose: () => v
                 setSearch(null);
                 if (search === 'night') return hit && pinNight(hit);
                 if (search === 'stop') return hit && addStop(hit);
-                if (search === 'to') setPlan({ to: hit, route: null, error: null, days: null, nights: [] });
+                if (search === 'to') setPlan({ to: hit, loopKm: null, route: null, error: null, days: null, nights: [] });
                 else setPlan({ from: hit, route: null, error: null, nights: [] });
                 void plan();
               }}

@@ -178,7 +178,7 @@ export default function Ride() {
               return;
             }
             if (search === 'to') {
-              setPlan({ to: hit, route: null, error: null, days: null, nights: [] });
+              setPlan({ to: hit, loopKm: null, route: null, error: null, days: null, nights: [] });
               // A trip, not a spin: open the full planner straight away.
               const h = getState().plan.from?.point ?? here();
               if (hit && h && haversine(h, hit.point) > 120_000) setPlanner(true);
