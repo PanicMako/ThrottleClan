@@ -7,7 +7,7 @@ import { location } from '../lib/location';
 import { Icon } from '../components/Icon';
 import { Logo } from '../App';
 import { BRAND } from '../brand';
-import { photo } from '../components/Art';
+
 import { RIDER_COLORS } from '../lib/profile';
 
 type Pick = 'motorcycle' | 'car' | 'crew';
@@ -29,13 +29,17 @@ export function Onboarding() {
   const next = () => (step < 2 ? setStep(step + 1) : finish());
 
   const tiles: { id: Pick; label: string; note: string; art: ReactElement }[] = [
-    { id: 'motorcycle', label: 'Motorcycle', note: 'Break every 1 h 45', art: <img className="pick-photo" src={photo('vehicle-bike')} alt="" /> },
-    { id: 'car', label: 'Car', note: 'Break every 2 h', art: <img className="pick-photo" src={photo('vehicle-car')} alt="" /> },
+    { id: 'motorcycle', label: 'Motorcycle', note: 'Break every 1 h 45', art: <span className="pick-emo" aria-hidden>🏍️</span> },
+    { id: 'car', label: 'Car', note: 'Break every 2 h', art: <span className="pick-emo" aria-hidden>🚙</span> },
   ];
 
   return (
     <div className={`onboard step-${step}`}>
-      {step === 0 && <div className="onboard-photo" style={{ backgroundImage: `url(${photo('hero-ghat')})` }} />}
+      {step === 0 && (
+        <div className="onboard-photo emo" aria-hidden>
+          <span>🏍️</span>
+        </div>
+      )}
       <div className="onboard-top">
         {step > 0 ? (
           <button className="round" aria-label="Back" onClick={() => setStep(step - 1)}>

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { useApp, setState, updateSettings } from '../state/app';
 import { applySettings, setTripVehicle } from '../state/controller';
 import { Icon } from '../components/Icon';
-import { photo } from '../components/Art';
+import { vehicleEmoji } from '../components/Art';
 import { ProfileView } from './ProfileView';
 import { SettingsView } from './SettingsView';
 
@@ -53,7 +53,8 @@ function Overview() {
       </button>
 
       <div className="vcard">
-        <div className="vph" style={{ backgroundImage: `url(${photo(car ? 'vehicle-car' : 'vehicle-bike')})` }}>
+        <div className="vph emo">
+          <span className="v-emo" aria-hidden>{vehicleEmoji(car ? 'car' : 'motorcycle')}</span>
           <div className="vtype" role="group" aria-label="Vehicle type">
             <button className={!car ? 'on' : ''} onClick={() => setTripVehicle('motorcycle')} aria-pressed={!car}>
               <span aria-hidden>🏍️</span> Bike

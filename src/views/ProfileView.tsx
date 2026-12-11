@@ -9,7 +9,7 @@ import type { Ride } from '../lib/recorder';
 import { savePhotos, deletePhotos, usePhotoUrl, photoBlob } from '../lib/photos';
 import { levelFor, badgesFor, monthsKm, routePath, VIS, type Visibility, RIDER_COLORS } from '../lib/profile';
 import { Icon } from '../components/Icon';
-import { photo } from '../components/Art';
+import { vehicleEmoji } from '../components/Art';
 import { resetApp } from '../lib/platform';
 
 const COLORS = RIDER_COLORS;
@@ -60,7 +60,7 @@ export function ProfileView() {
       </header>
 
       <section className="pf-hero">
-        <div className="pf-cover">{allPhotos[0] ? <PhotoImg id={allPhotos[0].p} /> : <img src={photo('hero-ghat')} alt="" />}</div>
+        <div className="pf-cover">{allPhotos[0] ? <PhotoImg id={allPhotos[0].p} /> : <span className="pf-cover-emo" aria-hidden>{vehicleEmoji(s.tripVehicle)}</span>}</div>
         <div className="pf-id">
           <span className="pf-avatar" style={{ ['--c' as string]: s.color }}>{(name || '?').slice(0, 1).toUpperCase()}</span>
           <input className="pf-name" value={s.riderName} placeholder="Your name" maxLength={32} onChange={(e) => updateSettings({ riderName: e.target.value })} aria-label="Your name" />

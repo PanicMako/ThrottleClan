@@ -2,7 +2,6 @@
 // Spotify-style library (liked songs, playlists, recently played). Ducked under
 // navigation prompts and group voice, controlled from helmet/handlebar buttons.
 import { Icon } from '../components/Icon';
-import { photo } from '../components/Art';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMusic } from '../state/hooks';
 import { music, searchRadio, tracksFromFiles, searchSongs, trendingSongs, searchArchive, archiveTracks, type Track, type ArchiveAlbum } from '../lib/music';
@@ -26,6 +25,7 @@ export function MusicView() {
   const [tab, setTab] = useState<'songs' | 'library' | 'radio' | 'files' | 'queue'>('songs');
   const m = useMusic();
   const [big, setBig] = useState(false);
+  const [top, setTop] = useState('');
   const playing = !!m.queue[m.index];
   return (
     <div className="panel-scroll">
@@ -33,6 +33,24 @@ export function MusicView() {
         <h2>Music</h2>
       </div>
       {/* Search comes first; the player stays small until you open it. */}
+      <form
+        className="music-search"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const text = top.trim();
+          if (!text) return;
+          setTab('songs');
+          // The Songs tab may mount now; give it a moment to listen.
+          setTimeout(() => window.dispatchEvent(new CustomEvent('convoy:music-search', { detail: text })), 0);
+        }}
+      >
+        <Icon.search />
+        <input value={top} onChange={(e) => setTop(e.target.value)} placeholder="Search songs, artists, albums" aria-label="Search music" enterKeyHint="search" />
+        {top && (
+          <button type="button" className="ms-clear" aria-label="Clear" onClick={() => setTop('')}>✕</button>
+        )}
+      </form>
       {playing &&
         (big ? (
           <>
@@ -86,7 +104,7 @@ export function NowPlaying({ compact, onQueue }: { compact?: boolean; onQueue?: 
   if (compact)
     return (
       <div className="now-playing compact">
-        <div className="np-art">{t?.art ? <img src={t.art} alt="" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} /> : <img src={photo('music-cover')} alt="" />}</div>
+        <div className="np-art">{t?.art ? <img src={t.art} alt="" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} /> : <span aria-hidden>🎧</span>}</div>
         <div className="np-info">
           <b>{t ? t.title : 'Nothing playing'}</b>
           <small>{sub}</small>
@@ -94,11 +112,12 @@ export function NowPlaying({ compact, onQueue }: { compact?: boolean; onQueue?: 
         {controls}
       </div>
     );
-  const bg = t?.art || photo('music-cover');
+  const bg = t?.art;
   return (
     <div className="np-hero">
-      <div className="np-bg" style={{ backgroundImage: `url(${bg})` }} />
-      <div className="np-cover" style={{ backgroundImage: `url(${bg})` }}>
+      {bg ? <div className="np-bg" style={{ backgroundImage: `url(${bg})` }} /> : null}
+      <div className={`np-cover ${bg ? '' : 'emo'}`} style={bg ? { backgroundImage: `url(${bg})` } : undefined}>
+        {!bg && <span className="np-emo" aria-hidden>🎧</span>}
         {t?.kind === 'radio' && <span className="np-live">● Live</span>}
       </div>
       <div className="np-row">
@@ -190,7 +209,9 @@ function SongsTab() {
   };
   useEffect(() => {
     search(YT_PICKS[0]);
-    return () => ctl.current?.abort();
+    const on = (e: Event) => search((e as CustomEvent<string>).detail);
+    window.addEventListener('convoy:music-search', on);
+    return () => (window.removeEventListener('convoy:music-search', on), ctl.current?.abort());
   }, []);
 
   const playAlbum = async (a: ArchiveAlbum) => {
@@ -205,11 +226,7 @@ function SongsTab() {
   };
 
   return (
-    <Section title={title}>
-      <div className="search">
-        <input placeholder="Search songs, artists, albums…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search()} />
-        <button onClick={() => search()} disabled={busy}>{busy ? '…' : 'Search'}</button>
-      </div>
+    <Section title={busy ? 'Searching…' : title}>
       <div className="genre-chips">
         {YT_PICKS.map((p) => (
           <button key={p} className={`sb-chip ${q === p && !genre ? 'on' : ''}`} onClick={() => search(p)}>{p}</button>

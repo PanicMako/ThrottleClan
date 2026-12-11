@@ -1,5 +1,5 @@
 import { SlideButton } from '../components/SlideButton';
-import { heroFor } from '../components/Art';
+
 import { useState } from 'react';
 import { useApp, setState, toast } from '../state/app';
 import {
@@ -49,7 +49,8 @@ export function PlanView() {
       {plan.error && <div className="error-box">{plan.error}</div>}
       {r && !plan.planning && (
         <div className="route-card2">
-          <div className="rc-photo" style={{ backgroundImage: `url(${heroFor(plan.name || 'route')})` }}>
+          <div className="rc-photo emo">
+            <span className="rc-emo" aria-hidden>{r.curvature.score >= 55 ? '🌀' : r.curvature.score >= 30 ? '〰️' : '🛣️'}</span>
             <span className="rc-tag">{twistLabel(r.curvature.score)}</span>
             <div className="rc-cap">
               <small>{plan.mode === 'loop' ? 'Round trip' : 'A → B'}</small>

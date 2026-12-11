@@ -217,3 +217,15 @@ export async function photonReverse(base: string, p: LatLng, signal?: AbortSigna
   }
   return `${p[0].toFixed(4)}, ${p[1].toFixed(4)}`;
 }
+
+/** The town, village or area at a point (not a shop or street), or '' if unknown. */
+export async function placeName(base: string, p: LatLng, signal?: AbortSignal): Promise<string> {
+  try {
+    const q = `lat=${p[0].toFixed(5)}&lon=${p[1].toFixed(5)}&limit=1&layer=locality&layer=district&layer=city`;
+    const res = await fetch(`${base.replace(/\/$/, '')}/reverse?${q}`, { signal });
+    const f = (await res.json())?.features?.[0]?.properties;
+    return (f?.name || f?.locality || f?.district || f?.city || '') as string;
+  } catch {
+    return '';
+  }
+}

@@ -1,0 +1,114 @@
+# Builds Convoy on GitHub's machines on every push to main (or by hand from
+# the Actions tab): the website, both Android APKs and both iPhone simulator
+# apps. The APKs are attached to a "Latest build" release you can download
+# on a phone and install.
+name: Build apps
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  web:
+    name: Website (test + build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx tsc --noEmit -p tsconfig.json
+      - run: npx vitest run
+      - run: npx vite build
+      - uses: actions/upload-artifact@v4
+        with: { name: website, path: dist }
+
+  android:
+    name: Android APK (main app)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx vite build && npx cap sync android
+      - run: cd android && ./gradlew assembleDebug --no-daemon
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk convoy.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: convoy-apk, path: convoy.apk }
+
+  android-rn:
+    name: Android APK (React Native app)
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: convoy-rn }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: convoy-rn/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - run: cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - run: cp android/app/build/outputs/apk/release/app-release.apk ../convoy-rn.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: convoy-rn-apk, path: convoy-rn.apk }
+
+  ios:
+    name: iPhone (simulator builds)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx vite build && npx cap sync ios
+      - name: Main app
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
+          cd build/ios/Build/Products/Debug-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/convoy-ios-simulator.zip" App.app
+      - name: React Native app
+        working-directory: convoy-rn
+        env: { LANG: en_US.UTF-8, LC_ALL: en_US.UTF-8 }
+        run: |
+          npm ci
+          npx expo prebuild --platform ios
+          xcodebuild -workspace ios/Convoy.xcworkspace -scheme Convoy -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build
+          cd ios/build/Build/Products/Release-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/convoy-rn-ios-simulator.zip" Convoy.app
+      - uses: actions/upload-artifact@v4
+        with: { name: ios-simulator, path: '*.zip' }
+
+  release:
+    name: Publish "Latest build"
+    needs: [web, android, android-rn, ios]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true, pattern: '{convoy-apk,convoy-rn-apk,ios-simulator}' }
+      - name: Replace the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -la out
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest out/* --prerelease --target "$GITHUB_SHA" --title "Latest build" \
+            --notes "Built from ${GITHUB_SHA::7}. convoy.apk is the main app, convoy-rn.apk the React Native app (Android: open the file on your phone to install). The iOS zips run in the Xcode simulator; installing on an iPhone needs an Apple developer account to sign."

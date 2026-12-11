@@ -1532,3 +1532,60 @@ html, body { overflow-x: hidden; }
 .ts-pace button, .ts-pace button:hover:not(:disabled) { white-space: normal; }
 .ts-pace small { overflow-wrap: anywhere; }
 .ts-opts button.on b { color: inherit; }
+
+/* ---- Emoji instead of photos (everywhere but Home) ---- */
+.rc-photo.emo, .vcard .vph.emo { background: var(--surface-2); color: var(--text); }
+.rc-photo.emo::after, .vcard .vph.emo::after { display: none; }
+.rc-emo, .v-emo { position: absolute; right: 18px; top: 50%; transform: translateY(-58%); font-size: clamp(72px, 22vw, 104px); line-height: 1; filter: drop-shadow(0 8px 14px rgba(0,0,0,0.18)); }
+.rc-photo.emo .rc-tag { background: var(--surface); color: var(--text); border-color: var(--line); text-shadow: none; }
+.rc-photo.emo .rc-cap { right: 40%; }
+.vcard .vph.emo { height: clamp(170px, 46vw, 200px); }
+.vcard .vph.emo .v-emo { left: 18px; right: auto; top: 18px; transform: none; font-size: clamp(64px, 19vw, 84px); }
+.vcard .vph.emo .vname-wrap small { color: var(--text-3); }
+.vcard .vph.emo .vname, .vcard .vph.emo .vname:focus { color: var(--text); text-shadow: none; }
+.vcard .vph.emo .vname::placeholder { color: var(--text-3); }
+.vcard .vph.emo .vtype { background: var(--surface); border-color: var(--line); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.vcard .vph.emo .vtype button { color: var(--text-2); }
+.vcard .vph.emo .vtype button.on { background: var(--inv); color: var(--on-inv, var(--bg)); }
+.pick-emo { display: grid; place-items: center; height: clamp(84px, 26vw, 110px); margin-bottom: 8px; border-radius: 18px; background: var(--surface-2); font-size: clamp(48px, 14vw, 64px); }
+.onboard-photo.emo { display: grid; place-items: center; background: var(--surface-2); }
+.onboard-photo.emo span { font-size: clamp(96px, 30vw, 150px); transform: translateY(-14%); filter: drop-shadow(0 14px 24px rgba(0,0,0,0.2)); }
+.np-cover.emo { display: grid; place-items: center; background: var(--surface-2); box-shadow: none; }
+.np-emo { font-size: clamp(64px, 20vw, 96px); }
+.pf-cover-emo { display: grid; place-items: center; height: 100%; font-size: 72px; }
+.icon-emoji { font-size: 1.15em; line-height: 1; display: inline-block; }
+
+/* ---- Home: ride from here ---- */
+.ideas { margin: 4px 0 18px; }
+.ideas-head { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.ideas-head .h-sec { margin: 0; }
+.km-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.km-chips::-webkit-scrollbar { display: none; }
+.km-chips button, .km-chips button:hover:not(:disabled) { flex: none; height: 38px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--surface); color: var(--text-2); font-weight: 700; font-size: 14px; box-shadow: none; }
+.km-chips button.on, .km-chips button.on:hover:not(:disabled) { background: var(--inv); color: var(--on-inv, var(--bg)); }
+.idea-row { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 2px 20px 4px; scroll-snap-type: x mandatory; scroll-padding: 0 20px; }
+.idea-row::-webkit-scrollbar { display: none; }
+.idea, .idea:hover:not(:disabled) { position: relative; flex: 0 0 min(64vw, 220px); scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px; border-radius: 22px; border: 0; background: var(--surface); box-shadow: var(--card-shadow); text-align: left; color: var(--text); min-width: 0; }
+.idea b { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
+.idea small { font-size: 12.5px; color: var(--text-3); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.idea-shape { width: 100%; height: 84px; border-radius: 14px; background: var(--surface-2); }
+.idea-shape path { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.idea-shape circle { fill: var(--text); stroke: var(--surface-2); stroke-width: 2; }
+.idea-tag { position: absolute; top: 18px; left: 18px; font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: var(--surface); color: var(--text-2); }
+.idea.skel i { display: block; width: 100%; height: 84px; border-radius: 14px; background: var(--surface-2); }
+.idea.skel b, .idea.skel small { display: block; height: 14px; width: 70%; border-radius: 6px; background: var(--surface-2); margin-top: 6px; }
+.idea.skel small { width: 50%; height: 11px; }
+.idea.skel i, .idea.skel b, .idea.skel small { animation: skel 1.2s ease-in-out infinite alternate; }
+@keyframes skel { from { opacity: 0.55; } to { opacity: 1; } }
+.idea-empty, .idea-empty:hover:not(:disabled) { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 20px; border: 0; background: var(--surface); box-shadow: var(--card-shadow); text-align: left; color: var(--text); }
+.idea-empty > span:first-child { font-size: 26px; }
+.idea-empty b { display: block; font-size: 15px; }
+.idea-empty small { display: block; font-size: 12.5px; color: var(--text-3); }
+.ideas-more { display: block; margin: 10px 2px 0; }
+.idea, .idea:hover:not(:disabled) { box-shadow: none; border: 1px solid var(--line); }
+
+/* ---- Music: search at the top ---- */
+.music-search { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 8px 0 16px; margin-bottom: 14px; border-radius: 999px; background: var(--surface); box-shadow: var(--card-shadow); color: var(--text-3); }
+.music-search svg { flex: none; width: 20px; height: 20px; }
+.music-search input, .music-search input:focus { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; box-shadow: none; padding: 0; font-size: 16px; color: var(--text); }
+.ms-clear, .ms-clear:hover:not(:disabled) { width: 34px; height: 34px; flex: none; border-radius: 50%; padding: 0; border: 0; background: var(--surface-2); color: var(--text-2); box-shadow: none; font-size: 13px; }

@@ -139,7 +139,7 @@ export async function osrmRoute(
   points: LatLng[],
   opts: Pick<RouteOptions, 'endpoint' | 'profile' | 'avoidHighways' | 'avoidTolls' | 'avoidFerries' | 'signal'>,
   alternatives = 0,
-): Promise<{ routes: OsrmRoute[]; warnings: string[] }> {
+): Promise<{ routes: OsrmRoute[]; warnings: string[]; snapM: number[] }> {
   if (points.length < 2) throw new RoutingError('Need at least a start and a destination');
   const coords = points.map(([la, ln]) => `${ln.toFixed(6)},${la.toFixed(6)}`).join(';');
   const exclude = /router\.project-osrm\.org/.test(opts.endpoint) ? '' : [opts.avoidHighways && 'motorway', opts.avoidTolls && 'toll', opts.avoidFerries && 'ferry'].filter(Boolean).join(',');
@@ -170,7 +170,9 @@ export async function osrmRoute(
           : json.message || 'Routing server error';
     throw new RoutingError(msg, json.code);
   }
-  return { routes: json.routes as OsrmRoute[], warnings };
+  // How far each point had to move to reach a road (big = in the sea or roadless).
+  const snapM = ((json.waypoints ?? []) as { distance?: number }[]).map((w) => w.distance ?? 0);
+  return { routes: json.routes as OsrmRoute[], warnings, snapM };
 }
 
 async function fetchWithRetry(url: string, signal?: AbortSignal, tries = 3): Promise<Response> {
@@ -435,15 +437,77 @@ export function loopWaypoints(start: LatLng, radiusM: number, headingDeg: number
   return pts;
 }
 
-/** Generate a round trip of roughly `targetKm` that prefers twisty roads. */
+/**
+ * Vias the route only reaches by riding out and straight back the same way: a
+ * synthetic point that landed in the hills or at a dead end. Returns their indexes.
+ */
+export function spurVias(geometry: LatLng[], vias: LatLng[], minSpurM = 350): number[] {
+  const step = 50;
+  const s = resample(geometry, step);
+  if (s.length < 8) return [];
+  const out: number[] = [];
+  vias.forEach((v, vi) => {
+    let m = 0;
+    let best = Infinity;
+    s.forEach((p, i) => {
+      const d = haversine(p, v);
+      if (d < best) [best, m] = [d, i];
+    });
+    // The turnaround is near the via: find the longest stretch that is the same
+    // road on the way in and on the way out.
+    let longest = 0;
+    for (let t = Math.max(1, m - 5); t <= Math.min(s.length - 2, m + 5); t++)
+      for (const off of [0, 1]) {
+        let k = 1;
+        while (t - k >= 0 && t + k + off < s.length && haversine(s[t - k], s[t + k + off]) < 45) k++;
+        longest = Math.max(longest, k - 1);
+      }
+    if (longest * step >= minSpurM) out.push(vi);
+  });
+  return out;
+}
+
+/** Turns at junctions per km: high in towns and traffic, low on open, flowing roads. */
+export function junctionTurnsPerKm(r: { distance: number; legs: { steps: { maneuver: { type: string; modifier?: string } }[] }[] }): number {
+  let n = 0;
+  for (const leg of r.legs)
+    for (const st of leg.steps) {
+      const { type, modifier } = st.maneuver;
+      if ((type === 'turn' || type === 'end of road' || type === 'fork' || type === 'roundabout' || type === 'rotary') && modifier !== 'straight') n++;
+    }
+  return n / Math.max(1, r.distance / 1000);
+}
+
+/** Metres from a point to the nearest road (Infinity if none / error). */
+async function roadDistance(p: LatLng, opts: Pick<RouteOptions, 'endpoint' | 'profile' | 'signal'>): Promise<number> {
+  try {
+    const res = await fetchWithRetry(`${opts.endpoint.replace(/\/$/, '')}/nearest/v1/${opts.profile ?? 'driving'}/${p[1].toFixed(6)},${p[0].toFixed(6)}?number=1`, opts.signal, 2);
+    const j = await res.json();
+    return j.code === 'Ok' ? (j.waypoints?.[0]?.distance ?? Infinity) : Infinity;
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+    return Infinity;
+  }
+}
+
+/**
+ * Generate a ride of roughly `targetKm` that starts and ends at `start` and
+ * prefers flowing, twisty, quiet roads. Close enough is fine (±8 km or 15%):
+ * a better road beats hitting the number exactly.
+ */
 export async function planRoundTrip(start: LatLng, opts: RoundTripOptions): Promise<Route> {
+  return (await planRoundTrips(start, opts, 1))[0];
+}
+
+/** The best `count` different rides of about `targetKm` from `start`, best first. */
+export async function planRoundTrips(start: LatLng, opts: RoundTripOptions, count = 3): Promise<Route[]> {
   const target = opts.targetKm * 1000;
   const rand = mulberry32(opts.seed ?? Date.now());
   const candidates = opts.style === 'fastest' ? 3 : 6;
   // Road distance ≈ 1.3× the circumference of the circle through the vias.
   let radius = target / (2 * Math.PI) / 1.3;
   const style = opts.style === 'fastest' ? 'curvy' : opts.style;
-  const total = candidates + 1;
+  const total = candidates + 6;
   let done = 0;
 
   // Calibrate radius with one probe so the rest of the candidates land near the target length.
@@ -454,34 +518,92 @@ export async function planRoundTrip(start: LatLng, opts: RoundTripOptions): Prom
   const ratio = target / Math.max(1000, probe.routes[0].distance);
   radius *= Math.max(0.4, Math.min(2.5, ratio));
 
-  const specs = Array.from({ length: candidates }, (_, i) => {
-    const h = opts.heading !== null ? opts.heading + (rand() - 0.5) * 50 : (probeHeading + (i * 360) / candidates + rand() * 40) % 360;
-    return loopWaypoints(start, radius * (0.9 + rand() * 0.2), h, rand, rand() < 0.5 ? 3 : 4);
+  // Which directions have roads at all (not sea, not empty hills)? Aim the
+  // loops and the there-and-back rides only that way.
+  const reach = (target / 2 / 1.3) * Math.max(0.6, Math.min(1.6, ratio));
+  const DIRS = 12;
+  const landAt = await pool(Array.from({ length: DIRS }, (_, i) => i), 4, async (i) => {
+    const [near, far] = await Promise.all([roadDistance(destination(start, i * 30, radius * 1.2), opts), roadDistance(destination(start, i * 30, reach), opts)]);
+    return { h: i * 30, near: near < 1200, far: far < 1200 };
   });
-  const results = await pool(specs, 3, async (vias) => {
-    const r = await osrmRoute([start, ...vias, start], opts);
-    opts.onProgress?.(++done, total, 'Exploring loops');
-    return { vias, route: r.routes[0], warnings: r.warnings };
-  });
+  opts.onProgress?.(++done, total, 'Finding roads around you');
+  const dirs = landAt.filter((x): x is { h: number; near: boolean; far: boolean } => !(x instanceof Error));
+  const landNear = dirs.filter((d) => d.near).map((d) => d.h);
+  const landFar = dirs.filter((d) => d.far).map((d) => d.h);
+  // A loop centred on heading h passes ±90° around it: all of that should be land.
+  const isLand = (h: number) => landNear.some((x) => Math.abs(((h - x + 540) % 360) - 180) <= 15);
+  const loopHeads = Array.from({ length: DIRS }, (_, i) => i * 30).filter((h) => isLand(h) && isLand(h - 60) && isLand(h + 60));
+  const pickHead = (list: number[], i: number) => (list.length ? list[(i * 7 + Math.floor(rand() * list.length)) % list.length] : (probeHeading + i * 60) % 360);
 
-  const all = [{ vias: probeVias, route: probe.routes[0], warnings: probe.warnings }, ...results.filter((r): r is Exclude<typeof r, Error> => !(r instanceof Error))];
-  let best = all[0];
-  let bestScore = -Infinity;
-  for (const c of all) {
+  type Spec = { vias: LatLng[]; outBack?: boolean };
+  const specs: Spec[] = Array.from({ length: candidates }, (_, i) => {
+    const h = opts.heading !== null ? opts.heading + (rand() - 0.5) * 50 : (pickHead(loopHeads, i) + (rand() - 0.5) * 30 + 360) % 360;
+    return { vias: loopWaypoints(start, radius * (0.9 + rand() * 0.2), h, rand, rand() < 0.5 ? 3 : 4) };
+  });
+  // "There and back" along one good road (out to a town, turn round, ride home).
+  const outHeads = opts.heading !== null ? [opts.heading - 30, opts.heading + 30] : landFar.length ? landFar : [probeHeading, probeHeading + 180];
+  for (const h of opts.heading !== null ? outHeads : outHeads.filter((_, i) => i % Math.max(1, Math.floor(outHeads.length / 3)) === 0).slice(0, 3))
+    specs.push({ vias: [destination(start, h, reach)], outBack: true });
+
+  type Cand = { vias: LatLng[]; outBack?: boolean; route: OsrmRoute; warnings: string[] };
+  const routeSpec = async (sp: Spec, pre?: Awaited<ReturnType<typeof osrmRoute>>): Promise<Cand> => {
+    let r = pre ?? (await osrmRoute([start, ...sp.vias, start], opts));
+    let vias = sp.vias;
+    // Loop points that landed in the sea or roadless hills, or that the road
+    // only reaches as a dead-end spur: ride on without them (twice at most).
+    if (!sp.outBack)
+      for (let pass = 0; pass < 2; pass++) {
+        const geom = r.routes[0].geometry.coordinates.map(([ln, la]) => [la, ln] as LatLng);
+        const bad = new Set(spurVias(geom, vias));
+        r.snapM.slice(1, -1).forEach((d, i) => d > 1200 && bad.add(i));
+        if (!bad.size || bad.size >= vias.length) break;
+        vias = vias.filter((_, i) => !bad.has(i));
+        r = await osrmRoute([start, ...vias, start], opts);
+      }
+    opts.onProgress?.(++done, total, 'Exploring roads');
+    return { vias, outBack: sp.outBack, route: r.routes[0], warnings: r.warnings };
+  };
+  const results = await pool(specs, 3, (sp) => routeSpec(sp));
+  const probeCand = await routeSpec({ vias: probeVias }, probe).catch(() => ({ vias: probeVias, route: probe.routes[0], warnings: probe.warnings }));
+  const all: Cand[] = [probeCand, ...results.filter((r): r is Cand => !(r instanceof Error))];
+
+  const slack = Math.max(0.15, 8000 / target);
+  const scored = all.map((c) => {
     const geom = c.route.geometry.coordinates.map(([ln, la]) => [la, ln] as LatLng);
     const lenErr = Math.abs(c.route.distance - target) / target;
-    const overlap = overlapRatio(geom);
+    const lenOff = Math.max(0, lenErr - slack);
+    // Leaving and coming home on the same main road is normal; only count
+    // doubling back away from home.
+    const away = geom.filter((p) => haversine(p, start) > 3000);
+    const overlap = c.outBack || away.length < 10 ? 0 : overlapRatio(away);
+    const spurs = c.outBack ? 0 : spurVias(geom, c.vias).length;
     const curv = curvature(geom).degPerKm;
-    // Length accuracy matters most, then twistiness, and avoid doubling back.
-    const s = curv * (style === 'extra-curvy' ? 1.4 : 1) * (1 - Math.min(1, lenErr * 2)) * (1 - 2.5 * overlap) - lenErr * 100;
-    if (s > bestScore) {
-      bestScore = s;
-      best = c;
-    }
+    const junctions = junctionTurnsPerKm(c.route);
+    // Flowing bends score; junction turns (towns, traffic) and doubling back cost.
+    const score =
+      curv * (style === 'extra-curvy' ? 1.4 : 1) * Math.max(0.2, 1 - 1.8 * overlap) * (c.outBack ? 0.85 : 1) -
+      junctions * 30 -
+      spurs * 80 -
+      lenOff * 400;
+    return { c, geom, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  // Different rides, not the same road twice: skip one that mostly overlaps a pick.
+  const picks: typeof scored = [];
+  for (const x of scored) {
+    if (picks.length >= count) break;
+    const pts = resample(x.geom, 400);
+    const same = picks.some((p) => {
+      const q = resample(p.geom, 400);
+      return pts.filter((a) => q.some((b) => haversine(a, b) < 250)).length / pts.length > 0.6;
+    });
+    if (!same) picks.push(x);
   }
-  const route = toRoute(best.route, [start, start], [start, ...best.vias, start], opts.style, best.warnings);
-  route.roundTrip = true;
-  return route;
+  return picks.map(({ c }) => {
+    const route = toRoute(c.route, [start, start], [start, ...c.vias, start], opts.style, c.warnings);
+    route.roundTrip = true;
+    return route;
+  });
 }
 
 /** Remaining route from the current position, used for rerouting during navigation. */

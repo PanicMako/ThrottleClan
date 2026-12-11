@@ -57,6 +57,20 @@ export default function Music() {
   return (
     <Page keyboard gap={14}>
       <Title sub="YouTube Music, played through YouTube's player.">Music</Title>
+      <View style={[styles.search, { backgroundColor: t.surface, borderColor: t.line }]}>
+        <Icon.search size={19} color={t.text3} />
+        <TextInput
+          value={q}
+          onChangeText={setQ}
+          onSubmitEditing={() => (setTab('search'), setOpen(null), void run(q))}
+          returnKeyType="search"
+          placeholder="Search songs, artists, albums"
+          placeholderTextColor={t.text3}
+          autoCorrect={false}
+          style={{ flex: 1, height: '100%', fontFamily: FONT.medium, fontSize: 16, color: t.text, letterSpacing: 0 }}
+        />
+        {busy ? <ActivityIndicator size="small" color={t.text3} /> : null}
+      </View>
       <Segmented
         value={tab}
         onChange={(v) => {
@@ -73,20 +87,6 @@ export default function Music() {
 
       {tab === 'search' && (
         <>
-          <View style={[styles.search, { backgroundColor: t.surface, borderColor: t.line }]}>
-            <Icon.search size={19} color={t.text3} />
-            <TextInput
-              value={q}
-              onChangeText={setQ}
-              onSubmitEditing={() => void run(q)}
-              returnKeyType="search"
-              placeholder="Songs, artists…"
-              placeholderTextColor={t.text3}
-              autoCorrect={false}
-              style={{ flex: 1, height: '100%', fontFamily: FONT.medium, fontSize: 16, color: t.text, letterSpacing: 0 }}
-            />
-            {busy ? <ActivityIndicator size="small" color={t.text3} /> : null}
-          </View>
           {err ? <T muted>{err}</T> : null}
           {!q.trim() ? <MoodChips on={shelf} onPick={(m) => void run(m.q, m.label)} /> : null}
           {!q.trim() && lib.recent.length > 0 ? (

@@ -3,7 +3,7 @@
 import { currentPosition } from '../lib/native';
 import { library } from '../lib/library';
 import { getState, setState, updatePlan, toast, uid, type SavedRoute, type Waypoint } from './app';
-import { planRoute, planRoundTrip, reroute, remainingVias, type Route, type RouteOptions } from '../lib/routing';
+import { planRoute, planRoundTrip, planRoundTrips, reroute, remainingVias, type Route, type RouteOptions } from '../lib/routing';
 import { Navigator } from '../lib/navigation';
 import { location, type Fix } from '../lib/location';
 import { RideRecorder, type Ride } from '../lib/recorder';
@@ -11,12 +11,12 @@ import { deletePhotos } from '../lib/photos';
 import { group } from '../lib/groupClient';
 import { VoiceMesh } from '../lib/voice';
 import { say, configureSpeech, speechEvents } from '../lib/speech';
-import { photonReverse, type PlaceHit } from '../lib/geocode';
+import { photonReverse, placeName, type PlaceHit } from '../lib/geocode';
 import { scheduleTrip, findPlacesForStops, STOP_META, VEHICLE_PRESETS, type TripPlan, type TripSettings, type TripStop, type Vehicle } from '../lib/trip';
 import { forecastAt, weatherAdvice } from '../lib/weather';
 import { trafficForRoute } from '../lib/traffic';
 import { sunTimes } from '../lib/sun';
-import { haversine, simplify, type LatLng, fmtDist, projectOnPolyline } from '../lib/geo';
+import { bearing, haversine, simplify, type LatLng, fmtDist, projectOnPolyline } from '../lib/geo';
 import { desktop, saveTextFile, openFile, store } from '../lib/platform';
 import { music, type Track } from '../lib/music';
 import { keepAwake } from '../lib/native';
@@ -74,6 +74,64 @@ export async function planCurrent() {
     if ((e as Error).name === 'AbortError') return;
     updatePlan({ planning: null, error: (e as Error).message });
   }
+}
+
+/** A ready-made ride idea for Home. */
+export interface RideIdea {
+  route: Route;
+  start: LatLng;
+  name: string;
+  outBack: boolean;
+}
+const ideaCache = new Map<string, Promise<RideIdea[]>>();
+
+/** A few different rides of about `km` from where you are, fast (cached per place and distance). */
+export function suggestRides(km: number): Promise<RideIdea[]> | null {
+  const { fix, plan, settings } = getState();
+  const start = fix ? ([fix.lat, fix.lng] as LatLng) : (plan.waypoints[0]?.point ?? null);
+  if (!start) return null;
+  const key = `${start[0].toFixed(2)},${start[1].toFixed(2)}:${km}`;
+  let p = ideaCache.get(key);
+  if (!p) {
+    p = (async () => {
+      const routes = await planRoundTrips(start, { ...routeOpts(), onProgress: undefined, style: 'curvy', targetKm: km, heading: null, seed: Math.round(start[0] * 1000 + km) }, 3);
+      return Promise.all(
+        routes.map(async (route) => {
+          const vias = route.routedVia.slice(1, -1);
+          const outBack = vias.length === 1;
+          // Name it after the farthest place it reaches.
+          const far = route.geometry.reduce((a, b) => (haversine(b, start) > haversine(a, start) ? b : a), start);
+          const town = await placeName(settings.photonUrl, far);
+          const dir = compass(bearing(start, far));
+          return { route, start, outBack, name: town ? `${outBack ? 'To' : 'Via'} ${town.split(',')[0]}` : `${outBack ? 'Out' : 'Loop'} ${dir}` };
+        }),
+      );
+    })();
+    ideaCache.set(key, p);
+    p.catch(() => ideaCache.delete(key));
+  }
+  return p;
+}
+
+const compass = (deg: number) => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+
+/** Load a ride idea into the planner and show it on the map. */
+export function openRideIdea(idea: RideIdea, km: number) {
+  planAbort?.abort();
+  updatePlan({
+    mode: 'loop',
+    style: 'curvy',
+    loopKm: km,
+    waypoints: [{ id: `w${Date.now()}`, point: idea.start, label: 'Start' }],
+    route: idea.route,
+    name: idea.name,
+    trip: null,
+    tripPlaces: null,
+    traffic: null,
+    planning: null,
+    error: null,
+  });
+  setState({ tab: 'plan' });
 }
 
 export function cancelPlanning() {

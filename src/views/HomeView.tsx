@@ -1,17 +1,16 @@
 // Home: hello, one search, vibe chips, and one big ride card to start from.
 // Everything else the app does is one tap away in the quick row.
 import { SlideButton } from '../components/SlideButton';
-import { useApp, setState, updatePlan } from '../state/app';
+import { useApp, setState } from '../state/app';
 import { useGroup, useMusic } from '../state/hooks';
 import { startNavigation } from '../state/controller';
 import { requestSearch } from '../components/SearchBar';
 import { requestWhereTo } from '../components/Planner';
 import { Icon } from '../components/Icon';
-import { photo, heroFor } from '../components/Art';
+import { homePhoto as photo, heroFor } from '../components/Art';
 import { fmtDist, fmtDuration } from '../lib/geo';
 import { music } from '../lib/music';
-
-type Vibe = 'twisty' | 'scenic' | 'quick' | 'loop';
+import { RideIdeas } from '../components/RideIdeas';
 
 export function HomeView() {
   const s = useApp((x) => x.settings);
@@ -25,18 +24,9 @@ export function HomeView() {
   const last = plan.waypoints[plan.waypoints.length - 1];
   const trip = plan.trip;
   const track = m.queue[m.index];
-  const vibe: Vibe = plan.mode === 'loop' ? (plan.style === 'extra-curvy' ? 'scenic' : 'loop') : plan.style === 'fastest' ? 'quick' : 'twisty';
 
   const toMap = () => setState({ tab: nav ? 'ride' : 'plan' });
   const whereTo = () => (toMap(), nav ? requestSearch({ focus: true }) : requestWhereTo());
-  const pickVibe = (v: Vibe) => {
-    if (v === 'twisty') updatePlan({ style: 'curvy', mode: 'ab' });
-    if (v === 'scenic') updatePlan({ style: 'extra-curvy', mode: 'loop' });
-    if (v === 'quick') updatePlan({ style: 'fastest', mode: 'ab' });
-    if (v === 'loop') updatePlan({ style: 'curvy', mode: 'loop' });
-    setState({ tab: 'plan' });
-    if (v === 'twisty' || v === 'quick') requestWhereTo();
-  };
   const name = s.riderName.trim();
   const title = route ? plan.name || (route.roundTrip ? `${first?.label ?? 'Home'} loop` : `${first?.label ?? 'Start'} → ${last?.label ?? 'Finish'}`) : '';
   const today = new Date().toLocaleDateString([], { weekday: 'long' });
@@ -63,14 +53,7 @@ export function HomeView() {
         </button>
       </div>
 
-      <h3 className="h-sec">Select your next ride</h3>
-      <div className="vibes" role="group" aria-label="Kind of ride">
-        {(['twisty', 'scenic', 'quick', 'loop'] as Vibe[]).map((v) => (
-          <button key={v} className={`vibe ${route && vibe === v ? 'on' : ''}`} onClick={() => pickVibe(v)}>
-            {v[0].toUpperCase() + v.slice(1)}
-          </button>
-        ))}
-      </div>
+      {!route && <RideIdeas />}
 
       {route && first && last ? (
         <div className="hero">
@@ -93,20 +76,8 @@ export function HomeView() {
             <SlideButton variant="glass" label="Back to the map" onDone={toMap} />
           )}
         </div>
-      ) : (
-        <div className="hero">
-          <i className="hero-peek" style={{ backgroundImage: `url(${photo('hero-valley')})` }} />
-          <button className="hero-card" onClick={() => pickVibe('loop')}>
-            <img className="hero-art" src={photo('hero-ghat')} alt="" />
-            <span className="hero-tag">Your first ride</span>
-            <span className="hero-cap">
-              <small>We plan breaks, fuel, lunch and stays</small>
-              <b>Find a twisty loop near you</b>
-            </span>
-          </button>
-          <SlideButton variant="glass" label="Plan a ride" onDone={() => pickVibe('loop')} />
-        </div>
-      )}
+      ) : null}
+      {route && <RideIdeas />}
 
       <h3 className="h-sec">Quick</h3>
       <div className="quick-row">

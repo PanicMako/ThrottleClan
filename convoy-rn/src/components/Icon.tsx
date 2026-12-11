@@ -1,3 +1,4 @@
+import { Text } from 'react-native';
 // Icon set ported from the web app (src/components/Icon.tsx and the Grip
 // glyphs in src/App.tsx): 24px grid, stroke icons plus filled nav glyphs.
 import Svg, { Path, Circle, Rect, G } from 'react-native-svg';
@@ -25,8 +26,8 @@ export const Icon = {
   back: (p: P) => <S {...p}><Path d="M15 5l-7 7 7 7" /></S>,
   pin: (p: P) => <S {...p}><Path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><Circle cx="12" cy="10" r="2.5" /></S>,
   check: (p: P) => <S {...p}><Path d="M5 12l5 5L20 7" /></S>,
-  bike: (p: P) => <S {...p}><Circle cx="5" cy="16" r="3.5" /><Circle cx="19" cy="16" r="3.5" /><Path d="M5 16l5-7h4l5 7M12 9l-2-3h3" /></S>,
-  car: (p: P) => <S {...p}><Path d="M5 11l2-5h10l2 5" /><Rect x="3" y="11" width="18" height="6" rx="2" /><Circle cx="7.5" cy="17.5" r="1.5" /><Circle cx="16.5" cy="17.5" r="1.5" /></S>,
+  bike: (p: P) => <Text style={{ fontSize: (p.size ?? 22) * 0.9, lineHeight: (p.size ?? 22) * 1.1 }}>🏍️</Text>,
+  car: (p: P) => <Text style={{ fontSize: (p.size ?? 22) * 0.9, lineHeight: (p.size ?? 22) * 1.1 }}>🚙</Text>,
   play: (p: P) => <F {...p}><Path d="M8 5.5v13l10.5-6.5z" /></F>,
   pause: (p: P) => <S {...p} strokeWidth={3}><Path d="M9 5v14M15 5v14" /></S>,
   next: (p: P) => <F {...p}><Path d="M6 5.5v13l9-6.5zM16.5 5h2.5v14h-2.5z" /></F>,
